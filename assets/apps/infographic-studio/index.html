@@ -663,6 +663,11 @@ function parseTable(tx,ht){let rows=null;
   else if(L.every(l=>/\S\s{2,}\S/.test(l))){const n=L.map(l=>l.trim().split(/\s{2,}/).length);if(n.every(v=>v==n[0]))rows=L.map(l=>l.trim().split(/\s{2,}/))}}
  if(!rows)return null;rows=rows.filter(r=>r.some(c=>c!==''));const nc=Math.max(...rows.map(r=>r.length));if(rows.length<2||nc<2)return null;return rows.map(r=>[...r,...Array(nc-r.length).fill('')])}
 function addTable(rows,o={}){rows=rows||DT.map(r=>[...r]);const nc=Math.max(...rows.map(r=>r.length)),w=Math.min(W-80,Math.max(360,nc*150)),hd=rows[0].some(c=>c&&!isFinite(numOf(c)));return add({t:'table',rows,w,h:200,x:Math.round((W-w)/2),y:Math.round(Math.max(40,HH/2-120)),fill:'transparent',...TD,hdr:hd?1:0,hls:{},...o})}
+window.AviAcceptPlaces=places=>{
+  if(!places.length)return;
+  addTable([['Place','Latitude','Longitude'],...places.map(({name,lat,lon})=>[name,String(lat),String(lon)])]);
+  toast('Verified places added as a table');
+};
 function addTextBlock(t){const w=Math.min(W-80,520);return tx(Math.round((W-w)/2),Math.round(HH/2-60),w,Math.max(70,Math.ceil(t.length/28)*44),t.trim(),28,{b:0,color:'#111111'})}
 function cbw(){try{navigator.clipboard.writeText(CBM).then(()=>cbOK=1,()=>cbOK=0)}catch(x){cbOK=0}}
 function onPaste(ev){const t=ev.target;if(/INPUT|TEXTAREA/.test(t.tagName)||t.isContentEditable)return;const cd=ev.clipboardData,f=[...(cd?.files||[])].filter(x=>x.type.startsWith('image/'));ev.preventDefault();if(f.length)return f.forEach(addImg);

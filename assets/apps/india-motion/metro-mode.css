@@ -32,3 +32,7 @@
 @media(max-width:700px){.metro-mode .app{grid-template-columns: minmax(0,1fr);grid-template-rows:auto minmax(235px,1fr) minmax(180px, .7fr);}.metro-mode .studio{grid-column:1;grid-row:2;}.metro-mode .side{grid-column:1;grid-row:3;}}
 .metro-mode .quickMapPickers,.metro-mode #btnToggle3dTilt {display:none;}
 #metroPanel .metro-history button:disabled {opacity:.5;}
+.metro-mode .studio {grid-template-columns:minmax(0,1fr);}
+.metro-mode .stageWrap {justify-self:stretch;min-height:0;}
+#metroAnimatedRoutes {display:grid;gap:4px;max-height:120px;overflow:auto;}
+#metroAnimatedRoutes label {display:flex;align-items:center;gap:6px;}

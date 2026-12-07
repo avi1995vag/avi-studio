@@ -7,7 +7,7 @@
       "sourceSha256": "c25d6dfece8d67e01a422b2c43a8ed053e222840d7bfb51e18c4ce65cdc8de8f",
       "scripts": [
         "dada89aa64e6fda87e7277ed6be0c7405ebea7c2e125dbc323b84878bc0359ca",
-        "e60fa96c9401589d1bc8b5f442b8ec1e735c6517b15e3ac80a7e5a6812251f3c"
+        "4dd2664a67571a2accfd897f0a2d133934071d1be29b1841784156261b342f83"
       ],
       "originalElementIds": 45,
       "files": {}
@@ -20,14 +20,15 @@
         "103254f74496736e6d770796d289fe5008e0faa260cba1c64bb1a547726f5ba1",
         "cab549ced3db38865a9f3ade81f9dba9b01533e874b85376b66f69e1be3ad991",
         "8a7ce994523725cafcb09ff77d1ca8e8fccc90cd17f3aa5512066fb83c63b0bc",
-        "dd03e7a23583dff3398716bf28944ef9c8d5ce12cd1cc104c94daa582d61f977"
+        "6fb2ba98650005de11fd0ecef0e82ec72dbee87e7d344ba9fd55ffd9dc1fd24c",
+        "584ab3ef4e15053f463de629981bce0bfd32b38e4aa460417a221cd93db7771d"
       ],
-      "originalElementIds": 123,
+      "originalElementIds": 126,
       "files": {
         "assets/world.js": "d42750158693ff4b4fb85e976462d183ac9a37a569ccf3238356a0da2492b4cb",
         "assets/studio.js": "f00646f3d3d2e775203cbe0de2199b19f22f52d3a4e0475c82ed6eb190a49c1d",
         "assets/cloud-ai.js": "233d6e89a6d397d27c4785f879c9d80c3d47b0048dab5d770490d268a4a6bf87",
-        "assets/ai-studio.js": "080df3f80c78bd7568e813947b3480820fcf16a0636755236319f1646b885de0",
+        "assets/ai-studio.js": "fae50d68980126171073e0f413133fed6fec1d79f6d8b7ceb8fb30a163c6513d",
         "assets/studio.css": "e7796636aa295303f65be24d8e4450eac14d32f596a7d645f7fb29b4ae1ca2e1",
         "assets/ai-studio.css": "300cd24a49678d2d1a70779a35935ff3f852c1632ac7448eb708e578e4c23160"
       }
@@ -38,15 +39,16 @@
       "sourceSha256": "5d24238c29a0ade4d139fa86c54edf32ab267ceefe351da08a9e09f4773eca51",
       "scripts": [
         "68406d9051c2db5d4ece0d4da8c66055ebd9ed69ad3257d2f9224f9f2c6aa2ef",
-        "c2ea5330a6172354e3e085d71e9d19c0e44d6cde6c95da106ddc76abcc606631",
-        "b1c0dba5b27c86d1eec7ddad1f2c88ed06568d8570c429c67cdf1fc35bd185c9",
-        "c17e56086f1ae16fbc7bb866c6634335f35ea769a491d460a08eb2226c11fd82"
+        "6fb2ba98650005de11fd0ecef0e82ec72dbee87e7d344ba9fd55ffd9dc1fd24c",
+        "c181a279e6f957ac1f6c9a2b7094e8e16e357c54a8e3946f509eef25e6c434f6",
+        "de8fa6eaa93cd54164163085fb40161a84a71959dbde0a11a56abdbee2c98000",
+        "9e17e0334da84597f918f994fb7c5c0e6bc8e7d3076df40412b4e2275ff9c0c1"
       ],
-      "originalElementIds": 117,
+      "originalElementIds": 120,
       "files": {
         "india-official-data.js": "fb06dc01088b68922d7062cf39d053cb81f2bd8e0934b195cde82aae13c215f1",
-        "metro-mode.js": "8a63dc48551232d1d3702b13cb18c9af8888ec7e352f21e1d1bb4659fc74203c",
-        "metro-mode.css": "9f70992d6303c9ea0e0d36993b29e4803eb8671eefd53165bb10de1ec40f2377"
+        "metro-mode.js": "5e4a750877171ab400ce0fde5750c6e2aef7a52e25bba1903d41f437d05819b9",
+        "metro-mode.css": "ae9139d4f7413dafe1787866d8d3e3303ed236accecc6098d6a508eca39dc6ce"
       }
     }
   ]

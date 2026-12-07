@@ -78,7 +78,39 @@
     }catch(error){status.textContent=error.message;throw error;}finally{preparing=false;sync();}
   }
   const snapshot=()=>({id:selected,preview:prepared[0]?.toDataURL('image/jpeg',.85)||'',caption:document.getElementById('caption').value});
-  window.AviStudioHost={active,open,download,sync,preparePublish,snapshot,usesArtwork:()=>active()||currentMode==='tools',artwork:()=>prepared,label:()=>active()?studios[selected]+(['motion-studio','india-motion'].includes(selected)?' · current frame':''):'Tool artwork'};
+  function placeTarget(){
+    if(!active())return null;
+    const id=selected,child=frame()?.contentWindow;
+    const name=studios[id];
+    async function ready(method,signal){
+      const iframe=frames.get(id);
+      if(!iframe)throw Error('Open the studio first.');
+      if(!iframe.contentWindow?.[method] && iframe.contentDocument?.readyState!=='complete'){
+        await new Promise(resolve=>{
+          const done=()=>{clearTimeout(timer);iframe.removeEventListener('load',done);signal?.removeEventListener('abort',done);resolve();};
+          const timer=setTimeout(done,15000);
+          iframe.addEventListener('load',done,{once:true});
+          signal?.addEventListener('abort',done,{once:true});
+        });
+      }
+      if(signal?.aborted)throw new DOMException('Place import canceled','AbortError');
+      if(!iframe.contentWindow?.[method])throw Error('Wait for the studio to finish loading, then retry.');
+      return iframe.contentWindow;
+    }
+    if(id==='india-motion')return {name,async raw(source,signal){
+      return (await ready('AviImportPlaceText',signal)).AviImportPlaceText(source,signal);
+    }};
+    if(id==='ai-workspace')return {name:name+' source',accept(places){
+      const field=child?.document.getElementById('source');
+      if(!field)throw Error('Wait for the studio to finish loading.');
+      field.value=[field.value.trim(),window.AviPlaceImport.format(places)].filter(Boolean).join('\n\n');
+      field.dispatchEvent(new child.Event('input',{bubbles:true}));
+    }};
+    return {name,async accept(places,signal){
+      return (await ready('AviAcceptPlaces',signal)).AviAcceptPlaces(places);
+    }};
+  }
+  window.AviStudioHost={active,open,placeTarget,download,sync,preparePublish,snapshot,usesArtwork:()=>active()||currentMode==='tools',artwork:()=>prepared,label:()=>active()?studios[selected]+(['motion-studio','india-motion'].includes(selected)?' · current frame':''):'Tool artwork'};
   document.querySelectorAll('.suite-link').forEach(link=>{
     const id=Object.keys(studios).find(id=>link.getAttribute('href').includes('/'+id+'/'));if(!id)return;link.dataset.studio=id;
     link.addEventListener('click',event=>{if(event.ctrlKey||event.metaKey||event.shiftKey)return;event.preventDefault();open(id);});

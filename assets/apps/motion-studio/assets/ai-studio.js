@@ -476,8 +476,34 @@
       loadProject(file);setTimeout(()=>{drawStoryboard();categories();sceneList()},120);
     }catch(e){report('Import failed: '+e.message,true)}
   }
+  let placeJob;
+  async function importPlaces(raw){
+    placeJob?.abort();
+    const job=new AbortController();placeJob=job;
+    const feedback=$id('aiPlaceStatus');
+    feedback.textContent='Verifying route stops…';
+    const result=await window.AviPlaceImport.verify(raw,{signal:job.signal});
+    if(job.signal.aborted)return;
+    if(result.places.length>=2)await window.AviAcceptPlaces(result.places);
+    feedback.textContent=window.AviPlaceImport.summary(result)+(result.places.length<2?' Enter at least two verified stops.':'');
+  }
+
   function wire(){
     $id('aiGenerate').onclick=generate;
+    window.AviAcceptPlaces=async places=>{
+      if(places.length<2)throw Error('Motion routes need at least two verified places.');
+      if($id('aiGenerate').disabled)throw Error('Wait for the current storyboard to finish.');
+      enterStudioWithScene(state.scene);
+      setTab('ai');
+      $id('aiScript').value=window.AviPlaceImport.format(places);
+      $id('aiData').value='';
+      await generate();
+    };
+    $id('aiPlaceVerify').onclick=()=>importPlaces($id('aiPlaceList').value);
+    $id('aiPlaceList').addEventListener('input',event=>{
+      placeJob?.abort();
+      if(event.inputType==='insertFromPaste')void importPlaces(event.target.value);
+    });
     $id('showcaseScriptForm').addEventListener('submit',event=>{
       event.preventDefault();
       const script=$id('showcaseScript').value.trim();

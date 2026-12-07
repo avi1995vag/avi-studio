@@ -631,3 +631,8 @@ canvas.preview.selected { border-color: var(--accent); outline: 2px solid var(--
 #posterCanvas[data-placing="true"] {cursor:grabbing;}
 #posterFreeform[aria-pressed="true"] {outline:2px solid #8a65f0;}
 #posterUndo:disabled,#posterRedo:disabled,#metroUndo:disabled,#metroRedo:disabled {opacity:.55;}
+#placeImportDialog {width:min(560px,calc(100vw - 28px));border:1px solid #64769a;border-radius:12px;padding:20px;}
+#placeImportDialog form {float:right;}
+#placeImportDialog label {display:block;margin:8px 0 4px;}
+#placeImportDialog textarea {width:100%;}
+#placeImportStatus,#mapPinImportStatus {white-space:pre-line;}

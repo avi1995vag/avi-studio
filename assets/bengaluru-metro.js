@@ -185,7 +185,7 @@
     for (const line of lines) {
       ctx.beginPath();
       const pose=options.poses?.get(line);
-      const points=pose && options.reveal ? [...line.path.slice(0,pose.index),pose.point] : line.path;
+      const points=pose && options.reveal && (!options.animated || options.animated.has(line)) ? [...line.path.slice(0,pose.index),pose.point] : line.path;
       points.forEach((p,index)=>index ? ctx.lineTo(...map.point(p)) : ctx.moveTo(...map.point(p)));
       ctx.lineWidth = 16*(options.unit || 1);
       ctx.strokeStyle = theme.bg;
@@ -211,7 +211,7 @@
       ctx.stroke();
     }
     if (options.train) lines.filter(line=>!line.status || line.status==='open').forEach((line,i)=>{
-      if(options.onlyTrain && line!==options.onlyTrain)return;
+      if(options.animated && !options.animated.has(line))return;
       const pose=options.poses?.get(line) || sampleTrack(track(line.path),options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1));
       drawTrain(ctx,map,pose,routeColor(line,options.look),theme,options.unit || 1);
     });

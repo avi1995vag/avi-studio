@@ -50,6 +50,10 @@
 
 Paste a Kannada or English explainer. One sentence or point per line works best."></textarea>
  <div class="ai-inline-buttons"><button class="btn" type="button" id="aiExampleScript">ಕನ್ನಡ ಉದಾಹರಣೆ</button><button class="btn" type="button" id="aiExampleData">Try finance CSV</button></div>
+ <details><summary>Paste route stops</summary>
+   <label class="ai-label" for="aiPlaceList">Places, one per line</label><textarea class="control" id="aiPlaceList" rows="3" placeholder="Bengaluru&#10;Mysuru&#10;Mandya"></textarea>
+   <button id="aiPlaceVerify" type="button" class="btn">Verify and create route</button><p id="aiPlaceStatus" role="status"></p>
+ </details>
  <label class="ai-label" for="aiData">2 · Optional data · CSV / JSON</label>
  <textarea class="control" id="aiData" spellcheck="false" placeholder="Asset,Investment 2016,Value 2026&#10;Gold,16667,78938&#10;Mutual Fund,16667,51833"></textarea>
  <p class="ai-hint">CSV needs a heading row. JSON accepts arrays of objects or rows. When data is provided, charts use its numeric columns; script becomes the storyline title.</p>
@@ -104,4 +108,4 @@ Paste a Kannada or English explainer. One sentence or point per line works best.
   <div id="galleryGrid" class="gallery-grid"></div>
  </div>
 </dialog>
-<script src="assets/world.js"></script><script src="assets/studio.js"></script><script src="assets/cloud-ai.js"></script><script src="assets/ai-studio.js?v=script-matching"></script></body></html>
+<script src="assets/world.js"></script><script src="assets/studio.js"></script><script src="assets/cloud-ai.js"></script><script src="../../place-import.js?v=1"></script><script src="assets/ai-studio.js?v=places"></script></body></html>

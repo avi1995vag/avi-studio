@@ -1,17 +1,18 @@
 (() => {
   'use strict';
   const get=id=>document.getElementById(id);
-  const engine=window.AviBengaluruMetro;
+  const engine=window.AviBengaluruMetro, importer=window.AviPlaceImport;
+  const animatedList=get('metroAnimatedRoutes');
   const panel=get('metroPanel'), list=get('metroCorridors'), input=get('metroStops'), info=get('metroInfo');
   const storeKey='avi_india_motion_metro_v1';
   let data, allLines=[], routes=[], loading, active=false, request=0, selection=[], appliedText='', appliedType='operating';
-  const placeCache=new Map(), operatingStations=new Map();
+  const operatingStations=new Map();
   const region=([lon,lat])=>lon>=77.27 && lon<=78.08 && lat>=12.62 && lat<=13.40;
   const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 
   const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType'];
   const past=[],future=[], trackCache=new WeakMap();
-  let baseline, seek=()=>{};
+  let baseline, seek=()=>{}, animated=null;
   const currentLines=()=>routes.length?routes:allLines.filter(line=>selection.includes(line.name));
   const currentTrack=line=>{
     if(trackCache.has(line))return trackCache.get(line);
@@ -61,10 +62,15 @@
     const lines=currentLines(),field=get('metroTrainRoute');
     field.replaceChildren(...lines.map((line,i)=>new Option(line.name+(line.status && line.status!=='open'?' · Schematic':''),String(i))));
     field.value=String(Math.min(index,lines.length-1));
+    animatedList.replaceChildren(...lines.map((line,i)=>{
+      const label=document.createElement('label'),check=document.createElement('input');
+      check.type='checkbox';check.value=String(i);check.checked=animated===null||animated.includes(i);
+      label.append(check,line.name);return label;
+    }));
     refreshStops();
   }
   function snapshot(){
-    return {selection:[...selection],routes,appliedText,appliedType,
+    return {selection:[...selection],routes,appliedText,appliedType,animated:animated && [...animated],
       fields:fields.map(id=>{const el=get(id);return el.type==='checkbox'?el.checked:el.value;})};
   }
   function buttons(){
@@ -85,7 +91,7 @@
     ++request;
     to.push(baseline);baseline=from.pop();
     const index=fields.indexOf('metroTrainRoute');
-    selection=baseline.selection;routes=baseline.routes;appliedText=baseline.appliedText;appliedType=baseline.appliedType;input.value=appliedText;
+    selection=baseline.selection;routes=baseline.routes;appliedText=baseline.appliedText;appliedType=baseline.appliedType;animated=baseline.animated;input.value=appliedText;
     for(const check of list.querySelectorAll('input'))check.checked=selection.includes(check.value);
     fields.forEach((id,i)=>{
       const el=get(id),value=baseline.fields[i];
@@ -97,7 +103,7 @@
   }
 
   function remember(){
-    try {localStorage.setItem(storeKey,JSON.stringify({selection,routeText:appliedText,routeType:appliedType,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
+    try {localStorage.setItem(storeKey,JSON.stringify({selection,routeText:appliedText,routeType:appliedType,animated,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
   }
   function restore(){
     try {return JSON.parse(localStorage.getItem(storeKey)) || {};} catch {return {};}
@@ -134,7 +140,7 @@
       check.type='checkbox';check.value=line.name;check.checked=selection.includes(line.name);
       label.append(check,line.name+' · '+kind[line.status]);return label;
     }));
-    get('metroRouteType').value=saved.routeType==='concept'?'concept':'operating';
+    get('metroRouteType').value=['concept','operating'].includes(saved.routeType)?saved.routeType:'auto';
     if(typeof saved.routeText==='string') input.value=saved.routeText.slice(0,12000);
     else {
       try {
@@ -146,6 +152,7 @@
       if(allowed.includes(saved[key]))get(id).value=saved[key];
     }
     if(input.value.trim()) await build();
+    animated=Array.isArray(saved.animated)?saved.animated.filter(Number.isInteger):null;
     refreshRoutes();baseline=snapshot();buttons();
   }
 
@@ -163,7 +170,7 @@
     get('metroMode').setAttribute('aria-pressed','false');
   }
   function pick(names){
-    ++request;selection=names;routes=[];appliedText='';
+    ++request;selection=names;routes=[];animated=null;appliedText='';
     for(const check of list.querySelectorAll('input'))check.checked=names.includes(check.value);
     refreshRoutes();report('');remember();record();
   }
@@ -180,55 +187,77 @@
       if(!region(point))throw Error('Coordinates for “'+coords[1]+'” are outside the Bengaluru map area.');
       return {id:value,name:coords[1].trim(),point,lines:[]};
     }
-    const key=normalize(value);
-    if(placeCache.has(key))return placeCache.get(key);
-    const query=new URLSearchParams({q:value+', Bengaluru',limit:'8',bbox:'77.27,12.62,78.08,13.40'});
-    let response;
-    try {response=await fetch('https://photon.komoot.io/api/?'+query,{signal:AbortSignal.timeout(7000)});}
-    catch {throw Error('Place lookup is unavailable. Enter “'+value+' @ latitude, longitude”.');}
-    if(!response.ok)throw Error('Place lookup is unavailable. Use coordinates for “'+value+'”.');
-    const {features=[]}=await response.json();
-    const matches=features.filter(x=>Array.isArray(x.geometry?.coordinates)&&region(x.geometry.coordinates)&&
-      normalize(x.properties?.name || '')===key && !['house','street'].includes(x.properties?.type));
-    if(!matches.length)throw Error('No exact Bengaluru match for “'+value+'”. Use the full name or coordinates.');
-    const point=matches[0].geometry.coordinates;
-    if(matches.some(x=>Math.hypot(x.geometry.coordinates[0]-point[0],x.geometry.coordinates[1]-point[1])>.008)){
-      throw Error('Multiple Bengaluru matches for “'+value+'”. Add coordinates to select the right location.');
-    }
-    const stop={id:'place:'+key,name:matches[0].properties.name,point,lines:[]};
-    placeCache.set(key,stop);
-    return stop;
+    const result=await importer.verify(value,{limit:1,context:'Bengaluru',bbox:'77.27,12.62,78.08,13.40',
+      accept:({lat,lon})=>region([lon,lat])});
+    if(!result.places.length)throw Error(result.issues[0]?.message || 'No exact match.');
+    const {name,lat,lon}=result.places[0];
+    return {id:'place:'+normalize(name),name,point:[lon,lat],lines:[]};
   }
 
-  async function build(){
+  async function build(signal){
     if(!data)return;
     const ticket=++request, source=input.value.trim();
     if(!source){report('Enter at least two stops.');return;}
-    const draftMode=get('metroRouteType').value==='concept';
-    const rows=source.split(/\r?\n/).map(row=>row.trim()).filter(Boolean);
-    const draftRows=draftMode && rows.every(row=>!row.includes('|')) ? [rows.join(' | ')] : rows;
-    const regular=draftMode ? [] : rows.filter(row=>!/^concept\s*\|/i.test(row));
-    const custom=draftMode ? draftRows.map(row=>/^concept\s*\|/i.test(row)?row:'Concept | '+row) : rows.filter(row=>/^concept\s*\|/i.test(row));
-    if(custom.length+regular.filter(row=>row.includes('|')).length>8){report('Use up to eight route rows.');return;}
-    const checked=engine.verifyRoutes(regular.join('\n'),data);
-    const next=checked.routes;
-    const errors=checked.errors;
-    if(errors.length){report(errors.join('\n')+'\nFor new alignments, start the row with Concept |.');return;}
-    try {
-      if(custom.length)report('Resolving Bengaluru places…');
-      for(const row of custom){
-        const parts=row.split('|').slice(1).map(x=>x.trim());
-        if(parts.length<2 || parts.length>15 || parts.some(x=>!x))throw Error('Each concept needs 2–15 place names.');
-        const stops=[];
-        for(const value of parts){if(ticket!==request)return;stops.push(await resolvePlace(value));}
-        if(new Set(stops.map(stop=>stop.id)).size!==stops.length)throw Error('Use distinct places along each concept route.');
-        next.push({name:'Concept '+(next.filter(line=>line.status==='concept').length+1),status:'concept',stops,path:stops.map(stop=>stop.point),selected:stops.map(stop=>stop.id)});
+    const mode=get('metroRouteType').value;
+    const rows=importer.rows(source);
+    const groups=rows.every(row=>!row.includes('|')||row.split('|').length===3 && /^-?\d+(?:\.\d+)?$/.test(row.split('|')[1].trim()))?
+      [rows.map(row=>row.replace(/^([^|]+)\|\s*(-?[\d.]+)\s*\|\s*(-?[\d.]+)\s*$/,'$1 @ $2, $3'))]:
+      rows.map(row=>row.split('|').map(x=>x.trim()));
+    if(groups.length>8){report('Use up to eight route rows.');return;}
+    const next=[],issues=[];
+    report('Verifying route stops…');
+    for(const [index,group] of groups.entries()){
+      if(ticket!==request||signal?.aborted)return;
+      const first=group[0] || '';
+      const named=data.lines.some(line=>normalize(first).replace(/ line$/,'')===normalize(line.name));
+      const concept=normalize(first)==='concept'||mode==='concept';
+      const parts=named||normalize(first)==='concept'?group.slice(1):group;
+      const direct=concept?null:engine.verifyRoutes(group.join(' | '),data);
+      if(direct?.routes.length){next.push(...direct.routes);continue;}
+      if(named || (!concept && mode==='operating')){
+        issues.push('Route '+(index+1)+': '+(direct?.errors[0] || 'Use at least two operating stations.'));continue;
       }
-      if(ticket!==request)return;
-      routes=next;appliedText=source;appliedType=draftMode?'concept':'operating';
+      if(parts.length<2 || parts.length>15 || parts.some(x=>!x)){issues.push('Route '+(index+1)+': Use 2–15 stops.');continue;}
+      const matches=parts.map(value=>engine.matchStop(value,data.stations));
+      if(!concept && matches.every(row=>row.length===1)){
+        try{
+          const segments=[];
+          for(let i=1;i<matches.length;i++)segments.push(...engine.journey(matches[i-1][0].id,matches[i][0].id,data));
+          const compact=[];
+          for(const leg of segments){
+            const last=compact.at(-1);
+            if(last?.name===leg.name && last.to===leg.from)last.to=leg.to;
+            else compact.push({...leg});
+          }
+          const result=engine.verifyRoutes(compact.map(leg=>[leg.name,leg.from,leg.to].join(' | ')).join('\n'),data);
+          if(result.errors.length)throw Error(result.errors.join(' '));
+          next.push(...result.routes);continue;
+        }catch(error){issues.push('Route '+(index+1)+': '+error.message);continue;}
+      }
+      try{
+        const stops=[];
+        for(const name of parts){
+          if(ticket!==request||signal?.aborted)return;
+          try{stops.push(await resolvePlace(name));}
+          catch(error){issues.push('Route '+(index+1)+' · '+name+': '+error.message);}
+        }
+        const distinct=[...new Map(stops.map(stop=>[stop.id,stop])).values()];
+        if(distinct.length<2)throw Error('Two distinct verified places are needed.');
+        next.push({name:'Concept '+(index+1),status:'concept',stops:distinct,path:distinct.map(stop=>stop.point),selected:distinct.map(stop=>stop.id)});
+      }catch(error){issues.push('Route '+(index+1)+': '+error.message);}
+    }
+    if(ticket!==request||signal?.aborted)return;
+    if(next.length){
+      routes=next;animated=null;appliedText=source;appliedType=mode;
+      get('metroCamera').value='route';get('zoom').value='1';
       refreshRoutes();remember();record();
-      report(next.length+' route'+(next.length===1?'':'s')+' fitted.'+(custom.length?' Concept paths are schematic.':' Stops matched to operating tracks.'));
-    } catch(error){if(ticket===request)report(error.message);}
+    }
+    report((next.length?next.length+' routes fitted.':'No routes added.')+
+      (next.some(line=>line.status==='concept')?' Concept paths are schematic.':'')+
+      (issues.length?'\n'+issues.join('\n'):''));
+    const places=[...new Map(next.flatMap(line=>line.stops).map(stop=>[stop.id,stop])).values()]
+      .map(({name,point:[lon,lat]})=>({name,lon,lat}));
+    return {places,message:info.textContent};
   }
 
   function findJourney(){
@@ -240,6 +269,7 @@
       if(checked.errors.length)throw Error(checked.errors.join('\n'));
       routes=checked.routes;
       get('metroRouteType').value='operating';
+      animated=null;
       appliedType='operating';
       appliedText=segments.map(x=>x.name+' | '+x.from+' | '+x.to).join('\n');
       input.value=appliedText;
@@ -263,20 +293,26 @@
       const [west,east,south,north]=engine.bounds(lines);
       const aspect=Math.cos((south+north)*Math.PI/360);
       const pitch=Math.cos(Number(get('metroTilt').value)*Math.PI/180);
-      const focus=selectedLine(lines), following=get('metroCamera').value==='follow';
+      const moving=new Set(lines.filter((line,i)=>animated===null||animated.includes(i)));
+      const trains=[...moving].filter(line=>!line.status||line.status==='open');
+      const following=get('metroCamera').value==='follow' && trains.length>0;
       const poses=new Map(lines.map(line=>{
         const record=currentTrack(line);
         return [line,engine.sampleTrack(record.track,timedProgress(record,progress))];
       }));
       const routeCenter=[(west+east)/2,(south+north)/2];
-      const center=following ? poses.get(focus).point : routeCenter;
+      const centers=trains.map(line=>poses.get(line).point);
+      const xs=centers.map(([lon])=>lon),ys=centers.map(([,lat])=>lat);
+      const spanX=Math.max(...xs)-Math.min(...xs),spanY=Math.max(...ys)-Math.min(...ys);
+      const center=following ? [(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2] : routeCenter;
       const width=Math.max(1,W-80*u),height=Math.max(1,H-66*u);
-      const scale=Math.min(width/((east-west)*aspect),height/((north-south)*pitch))*zoom*(following ? 2.65 : 1);
+      const fitted=Math.min(width/((east-west)*aspect),height/((north-south)*pitch));
+      const scale=following ? Math.min(fitted*2.65*Math.max(1,zoom),width/((spanX+.025)*aspect),height/((spanY+.025)*pitch)) : fitted*Math.max(.85,zoom);
       const map={x:0,y:0,width:W,height:H,point:([lon,lat])=>[W/2+(lon-center[0])*scale*aspect,H/2-10*u+(center[1]-lat)*scale*pitch]};
       const stations=[...new Map(lines.flatMap(line=>line.stops).map(stop=>[stop.id,operatingStations.get(stop.id)||stop])).values()];
       const labels=engine.draw(ctx,map,theme,lines,stations,{look,train:get('metroTrain').checked,progress,
         language:get('metroLanguage').value,labels:get('metroLabels').value,custom:routes.length>0,
-        fullCanvas:true, unit:u,poses,reveal:get('metroAnimation').value==='reveal',onlyTrain:following ? focus : null});
+        fullCanvas:true, unit:u,poses,reveal:get('metroAnimation').value==='reveal',animated:moving});
       const placed=[];
       for(const item of labels){
         const size=19*u;
@@ -297,10 +333,18 @@
     ctx.restore();
   }
 
+  function selectAnimated(values){
+    animated=values;
+    for(const check of animatedList.querySelectorAll('input'))check.checked=values===null||values.includes(Number(check.value));
+    remember();record();
+  }
+  animatedList.addEventListener('change',()=>selectAnimated(Array.from(animatedList.querySelectorAll('input:checked'),check=>Number(check.value))));
+  get('metroAnimateAll').onclick=()=>selectAnimated(null);
+  get('metroAnimateNone').onclick=()=>selectAnimated([]);
   list.addEventListener('change',()=>pick(Array.from(list.querySelectorAll('input:checked'),x=>x.value)));
   get('metroOperating').addEventListener('click',()=>{if(data)pick(data.lines.map(x=>x.name));});
   get('metroAll').addEventListener('click',()=>{if(data)pick(allLines.map(x=>x.name));});
-  get('metroFit').addEventListener('click',build);
+  get('metroFit').addEventListener('click',()=>build());
   get('metroJourney').addEventListener('click',findJourney);
   input.addEventListener('input',event=>{++request;if(event.inputType==='insertFromPaste')void build();});
   get('metroExample').addEventListener('click',()=>{
@@ -321,5 +365,18 @@
     event.preventDefault();
     if(redo)step(future,past);else step(past,future);
   });
-  window.AviIndiaMetro={open,close,draw,setSeek(fn){seek=fn;},fit(){get('metroCamera').value='route';remember();record();},get active(){return active;}};
+  window.AviIndiaMetro={open,close,draw,async importText(source,signal){
+    await open();
+    if(signal?.aborted)return;
+    input.closest('details').open=true;
+    get('metroRouteType').value='auto';
+    input.value=source;
+    return await build(signal) || {message:info.textContent};
+  },async importPlaces(places){
+    await open();
+    input.closest('details').open=true;
+    get('metroRouteType').value='auto';
+    input.value=importer.format(places);
+    await build();
+  },setSeek(fn){seek=fn;},fit(){get('metroCamera').value='route';remember();record();},get active(){return active;}};
 })();

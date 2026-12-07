@@ -735,6 +735,42 @@
     return null;
   }
 
+  self.AviMapLookupPlace = name=>{
+    const id=mapKey(name),known=placePins[id.replace(/\s+/g,'')];
+    if(known)return {lat:known[0],lon:known[1]};
+    const features=currentMapFeatures.filter(feature=>[featureIdentity(feature.properties),featureLabel(feature.properties)].some(value=>mapKey(value)===id));
+    if(features.length!==1)return null;
+    const [lon,lat]=featureAnchor(features[0]);
+    return {lat,lon};
+  };
+  self.AviMapAcceptPlaces = places=>{
+    if(!places.length)return false;
+    const field=get('mapPins');
+    const existing=field.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    const added=self.AviPlaceImport.format(places).split('\n');
+    const names=new Set(places.map(place=>self.AviPlaceImport.normalize(place.name)));
+    const next=[...new Set([...added,...existing.filter(line=>!names.has(self.AviPlaceImport.normalize(line.split('|')[0])))])];
+    field.value=next.join('\n');
+    saveMap();
+    return true;
+  };
+  let pinImport;
+  get('mapPins').addEventListener('paste',async event=>{
+    if(!self.AviPlaceImport || !event.clipboardData)return;
+    const raw=event.clipboardData.getData('text/plain');
+    if(!raw.trim())return;
+    event.preventDefault();
+    pinImport?.abort();
+    const job=new AbortController();pinImport=job;
+    const feedback=get('mapPinImportStatus');
+    feedback.textContent='Verifying places…';
+    const result=await self.AviPlaceImport.verify(raw,{signal:job.signal,local:self.AviMapLookupPlace});
+    if(job.signal.aborted)return;
+    self.AviMapAcceptPlaces(result.places);
+    feedback.textContent=self.AviPlaceImport.summary(result);
+  });
+  get('mapPins').addEventListener('input',()=>pinImport?.abort());
+
   function projector(bounds,top,bottom,frame) {
     const [west,east,south,north] = bounds;
     const aspect = Math.cos((south+north)*Math.PI/360);
@@ -1164,7 +1200,7 @@
     let pinCount = 0;
     for (const line of get('mapPins').value.split('\n').filter(value => value.trim())) {
       const [label,latText,lonText] = line.split('|').map(value => value.trim());
-      const point = label && pinCount < 10 ? resolvePin(label,latText,lonText,data,scopedFeatures) : null;
+      const point = label && pinCount < 30 ? resolvePin(label,latText,lonText,data,scopedFeatures) : null;
       if (!point) {
         skipped++;
         continue;
@@ -1435,7 +1471,7 @@
       output.push(id + ' | ' + value + (note ? ' | ' + note : ''));
       matched++;
     }
-    (isStates() ? stateValues : get('mapValues')).value = output.join('\n');
+    if(matched || mode==='comparison')(isStates() ? stateValues : get('mapValues')).value = output.join('\n');
     savePlaceStyles();
     const label = mode==='comparison' ? 'comparison after-values' : 'map marks';
     get(mode==='comparison' ? 'mapComparisonStatus' : 'mapBulkStatus').textContent = matched
@@ -1464,6 +1500,9 @@
   get('mapFeaturePin').addEventListener('click',()=>markBoundary(true));
   get('mapFeatureClear').addEventListener('click',()=>{ get('mapValues').value = ''; saveMap(); });
   get('mapBulkApply').addEventListener('click',()=>applyBulkData(get('mapBulkData').value));
+  get('mapBulkData').addEventListener('input',event=>{
+    if(event.inputType==='insertFromPaste')applyBulkData(event.target.value);
+  });
   get('mapBulkSample').addEventListener('click',()=>{
     const data = dataSets[mapDataKey()];
     const features = data ? scopedBoundaryFeatures(data).slice(0,4) : [];

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800;900&family=Inter:wght@400;500;600;700&family=Anek+Kannada:wght@400;600;800&family=Hubballi&family=Fira+Code:wght@400;600&family=Bricolage+Grotesque:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./assets/studio.css?v=creative-suite-4">
+<link rel="stylesheet" href="./assets/studio.css?v=places">
 <link rel="stylesheet" href="./assets/map-widgets.css?v=1">
 <link rel="stylesheet" href="./assets/suite-workspace.css?v=2">
 </head>
@@ -33,6 +33,7 @@
     <svg class="appearance-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
     <svg class="appearance-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.6A8.7 8.7 0 0 1 8.4 4a8.7 8.7 0 1 0 11.6 11.6Z"/></svg>
   </button>
+  <button type="button" id="openPlaceImport" aria-haspopup="dialog">Paste places</button>
   <button class="download-entry" id="artworkDownload" type="button" onclick="downloadCurrentDesign()" aria-label="Download artwork" title="Download artwork" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Download artwork</span>
   </button>
@@ -810,10 +811,11 @@ Jammu and Kashmir | 24 | Northern story focus
 Ladakh | 18 | High-altitude context</textarea><p id="mapStateHint" class="helper">Click a state on the preview or select it above. Use State | value | callout. The value and callout are optional.</p></div>
             <div class="field" hidden><label for="mapLabels">Legacy state labels</label><select id="mapLabels"><option value="highlights">Highlighted states</option><option value="codes">State codes</option><option value="off">Off</option></select></div>
           </div>
-          <div class="field"><label for="mapPins">Location pins</label><textarea id="mapPins" rows="3" maxlength="1200" aria-describedby="mapPinHint">Koppal
+          <div class="field"><label for="mapPins">Location pins</label><textarea id="mapPins" rows="3" maxlength="8000" aria-describedby="mapPinHint">Koppal
 Raichur
 Ballari
 Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place name such as Koppal, Raichur, Ballari, Gangavati, Bengaluru, Mysuru, or use Label | latitude | longitude.</p></div>
+          <p class="helper" id="mapPinImportStatus" role="status"></p>
           <div class="lab-fields"><div class="field"><label for="mapOverlayFile">Photo or logo overlay</label><input id="mapOverlayFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><p class="helper">Upload a photo or logo, then drag it on the canvas.</p></div><div class="field map-overlay-actions"><label>Overlay action</label><button type="button" id="mapOverlayClear" disabled>Remove overlay</button></div></div>
           <div class="lab-fields">
             <div class="field"><label for="mapSource">Source or credit</label><input id="mapSource" maxlength="120" placeholder="Add a data source"></div>
@@ -1181,6 +1183,21 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
 
 </div>
 
+<dialog id="placeImportDialog" aria-labelledby="placeImportHeading">
+  <form method="dialog"><button type="submit" aria-label="Close place import">×</button></form>
+  <h2 id="placeImportHeading">Paste places</h2>
+  <p id="placeImportTarget"></p>
+  <label for="placeImportInput">One place per line, or Place | latitude | longitude</label>
+  <textarea id="placeImportInput" rows="5" maxlength="12000" placeholder="Bengaluru&#10;Mysuru&#10;Mandya"></textarea>
+  <p class="helper">Names may be looked up with OpenStreetMap’s Photon service. Add a city or state when names are ambiguous.</p>
+  <button type="button" id="placeImportVerify">Verify and add</button>
+  <p id="placeImportStatus" role="status"></p>
+  <label for="placeImportOutput">Verified coordinates</label>
+  <textarea id="placeImportOutput" rows="3" readonly></textarea>
+  <button type="button" id="placeImportCopy" disabled>Copy coordinates</button>
+</dialog>
+
+<script src="./assets/place-import.js?v=1"></script>
 <script src="./assets/creative.js?v=poster-freeform"></script>
 <script src="./assets/photo-search.js?v=carousel-visuals"></script>
 <script src="./assets/article-import.js?v=landing-entry"></script>
@@ -1190,11 +1207,12 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
 <script src="./assets/creator-tools.js?v=3"></script>
 <script src="./assets/india-map-inline.js?v=1"></script>
 <script src="./assets/map-widgets.js?v=2"></script>
-<script src="./assets/graphics-tools.js?v=24"></script>
+<script src="./assets/graphics-tools.js?v=25"></script>
 <script src="./assets/cutout-brush.js?v=1"></script>
 <script src="./assets/photo-studio.js?v=2"></script>
 <script src="./assets/workspace.js?v=poster-freeform"></script>
 <script src="./assets/poster-placement.js?v=4"></script>
-<script src="./assets/studio-host.js?v=6"></script>
+<script src="./assets/studio-host.js?v=7"></script>
+<script src="./assets/place-workspace.js?v=1"></script>
 </body>
 </html>
