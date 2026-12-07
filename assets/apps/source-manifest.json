@@ -20,16 +20,16 @@
         "103254f74496736e6d770796d289fe5008e0faa260cba1c64bb1a547726f5ba1",
         "cab549ced3db38865a9f3ade81f9dba9b01533e874b85376b66f69e1be3ad991",
         "8a7ce994523725cafcb09ff77d1ca8e8fccc90cd17f3aa5512066fb83c63b0bc",
-        "22c0bd2deec04cde226b8e6f649a38625c4cd819fe9009e41bd8fe8bb27c9403"
+        "bb5a2a24d74d2d5f89eac4a79e571c8b629b7a24d77d7e6cab23dbf835c141f2"
       ],
-      "originalElementIds": 120,
+      "originalElementIds": 122,
       "files": {
         "assets/world.js": "d42750158693ff4b4fb85e976462d183ac9a37a569ccf3238356a0da2492b4cb",
         "assets/studio.js": "f00646f3d3d2e775203cbe0de2199b19f22f52d3a4e0475c82ed6eb190a49c1d",
         "assets/cloud-ai.js": "233d6e89a6d397d27c4785f879c9d80c3d47b0048dab5d770490d268a4a6bf87",
-        "assets/ai-studio.js": "04b2a0b394c23ac7cd7b9a51d62d7a2c9840d355c40755d65b4a2dce63b4ddd7",
+        "assets/ai-studio.js": "785270106b6b3d26f251af797c4436918138dd98b0edf36b8ccd50e3662d4633",
         "assets/studio.css": "e7796636aa295303f65be24d8e4450eac14d32f596a7d645f7fb29b4ae1ca2e1",
-        "assets/ai-studio.css": "22858524f0c141dbfab62b5cc681a33fc36f7ecc6ee936484af95d553ce06fc5"
+        "assets/ai-studio.css": "300cd24a49678d2d1a70779a35935ff3f852c1632ac7448eb708e578e4c23160"
       }
     },
     {

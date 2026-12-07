@@ -340,8 +340,17 @@
     });
   }
   async function generate(){
-    stopPreview();const btn=$id('aiGenerate'),content=$id('aiScript').value.trim(),data=$id('aiData').value.trim();
+    const btn=$id('aiGenerate');
+    if(btn.disabled)return;
+    const content=$id('aiScript').value.trim(),data=$id('aiData').value.trim();
+    stopPreview();
     if(!content&&!data){report('Paste a Kannada/English script or CSV/JSON data first.',true);return}
+    const connectionField=$id($id('aiConnection').value==='proxy'?'aiProxyUrl':'aiApiKey');
+    if(!connectionField.value.trim()){
+      report('Connect Gemini below, then select Generate motion storyboard to use your pasted script.',true);
+      connectionField.focus();
+      return;
+    }
     btn.disabled=true;btn.textContent='Creating…';
     try{
       const max=Number($id('aiSceneCount').value)||6;let planned,warnings=[],segments=[];
@@ -447,6 +456,23 @@
   }
   function wire(){
     $id('aiGenerate').onclick=generate;
+    $id('showcaseScriptForm').addEventListener('submit',event=>{
+      event.preventDefault();
+      const script=$id('showcaseScript').value.trim();
+      if(!script)return $id('showcaseScript').focus();
+      enterStudioWithScene(state.scene);
+      setTab('ai');
+      $id('aiScript').value=script;
+      $id('aiData').value='';
+      void generate();
+    });
+    $id('homeAiBtn').addEventListener('click',()=>$id('aiScript').focus());
+    $id('aiScript').addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
+        event.preventDefault();
+        void generate();
+      }
+    });
     $id('aiTestConnection').onclick=async()=>{
       const b=$id('aiTestConnection');b.disabled=true;b.textContent='Testing connection…';
       try{

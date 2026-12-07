@@ -477,7 +477,14 @@
     return regions;
   }
 
-  window.AviMapWidgets = Object.freeze({render,move,endDrag,resetPosition,select,mount,add,remove,getState:()=>JSON.parse(JSON.stringify(state))});
+  function restoreState(snapshot) {
+    state.widgets = (snapshot.widgets || []).map(cleanWidget).filter(Boolean);
+    state.selected = state.widgets.some(widget=>widget.id===snapshot.selected) ? snapshot.selected : state.widgets[0]?.id || '';
+    persist();
+    refreshPanel();
+  }
+
+  window.AviMapWidgets = Object.freeze({restoreState,render,move,endDrag,resetPosition,select,mount,add,remove,getState:()=>JSON.parse(JSON.stringify(state))});
   if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>mount(),{once:true});
   else mount();
 })();

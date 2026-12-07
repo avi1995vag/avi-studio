@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800;900&family=Inter:wght@400;500;600;700&family=Anek+Kannada:wght@400;600;800&family=Hubballi&family=Fira+Code:wght@400;600&family=Bricolage+Grotesque:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./assets/studio.css?v=creative-suite-1">
+<link rel="stylesheet" href="./assets/studio.css?v=creative-suite-2">
 <link rel="stylesheet" href="./assets/map-widgets.css?v=1">
 <link rel="stylesheet" href="./assets/suite-workspace.css?v=2">
 </head>
@@ -450,6 +450,7 @@
             <option value="chart-bar">📈 Bar Chart</option>
             <option value="timeline">⏱️ Timeline</option>
           </optgroup>
+          <option value="freeform">Freeform · drag layers</option>
         </select>
       </div>
       <div class="compose-actions">
@@ -468,6 +469,12 @@
           <a class="action-link poster-tools-link" href="#posterTools">Layouts &amp; edit</a>
           <button type="button" class="btn-p btn-sm" onclick="openStudioComposer('posterCompose','posterInput')">Compose</button>
         </div></div>
+        <div class="poster-placement-tools" aria-label="Poster placement">
+          <button type="button" id="posterFreeform">Freeform layout</button>
+          <label for="posterPlaceLayer">Layer</label><select id="posterPlaceLayer"><option value="title">Headline</option><option value="body">Body text</option><option value="photo">Photo</option></select>
+          <div class="lab-actions" aria-label="Nudge selected layer"><button type="button" data-poster-move="left" aria-label="Move left">←</button><button type="button" data-poster-move="up" aria-label="Move up">↑</button><button type="button" data-poster-move="down" aria-label="Move down">↓</button><button type="button" data-poster-move="right" aria-label="Move right">→</button></div>
+          <p class="helper" id="posterDropHint" role="status">Drop a photo file or selected text onto the canvas to place it in a freeform layout. Drag the photo, headline, or body to reposition it.</p>
+        </div>
         <div class="poster-canvas-wrap artboard-viewport" id="posterViewport" data-zoom="fit">
           <canvas aria-label="Poster preview" id="posterCanvas" width="1080" height="1350"></canvas>
         </div>
@@ -535,6 +542,7 @@
             <option value="chart-bar">📈 Bar Chart</option>
             <option value="timeline">⏱️ Timeline</option>
           </optgroup>
+          <option value="freeform">Freeform · drag layers</option>
         </select>
       </div>
       <div class="field"><label for="posterEditTitle">Title</label><input id="posterEditTitle" oninput="applyPosterEdit('title',this.value)"></div>
@@ -742,7 +750,16 @@ Review | 15</textarea><p class="helper" id="infoHint">One label and value per li
           <h2 id="mapHeading">Map studio</h2>
           <p class="helper">Choose your map, paste your data, then pick a composition. Drag elements on the preview to finish your design.</p>
           <div class="lab-fields">
-            <div class="field"><label for="mapRegion">Geography</label><select id="mapRegion"><option value="world">World</option><option value="southAsia">South Asia</option><option value="indiaOutline">India · National outline</option><option value="indiaStates">India · States and UTs</option><option value="indiaDistricts">India · Districts</option><option value="indiaPC">India · Lok Sabha constituencies</option><option value="indiaAC">India · Assembly constituencies</option><option value="europe">Europe</option><option value="africa">Africa</option><option value="americas">Americas</option><option value="eastAsia">East Asia &amp; Oceania</option></select></div>
+            <div class="field"><label for="mapRegion">Geography</label><select id="mapRegion"><option value="world">World</option><option value="bengaluru">Bengaluru · Namma Metro</option><option value="southAsia">South Asia</option><option value="indiaOutline">India · National outline</option><option value="indiaStates">India · States and UTs</option><option value="indiaDistricts">India · Districts</option><option value="indiaPC">India · Lok Sabha constituencies</option><option value="indiaAC">India · Assembly constituencies</option><option value="europe">Europe</option><option value="africa">Africa</option><option value="americas">Americas</option><option value="eastAsia">East Asia &amp; Oceania</option></select></div>
+          </div>
+          <div class="map-metro-tools" id="mapMetroTools" hidden>
+            <div class="lab-fields">
+              <div class="field"><label for="mapMetroLine">Metro corridor</label><select id="mapMetroLine"><option value="all">Full network</option><option>Purple</option><option>Green</option><option>Yellow</option><option>Pink</option></select></div>
+              <div class="field"><label for="mapMetroLook">Transit style</label><select id="mapMetroLook"><option value="night">Night signal</option><option value="paper">Print atlas</option><option value="blueprint">Blueprint</option></select></div>
+              <div class="field"><label for="mapMetroLabels">Station names</label><select id="mapMetroLabels"><option value="key">Terminals and interchanges</option><option value="all">All, space permitting</option><option value="off">No labels</option></select></div>
+              <div class="field"><label for="mapMetroLanguage">Station language</label><select id="mapMetroLanguage"><option value="en">English</option><option value="kn">Kannada where available</option></select></div>
+            </div>
+            <p class="helper">Isolate a corridor for a story, or show the full network. The Pink Line shows the Kalena Agrahara–S.G. Palya section. <a href="./assets/bengaluru-metro-source.txt">Data and credit</a></p>
           </div>
           <div class="lab-fields map-scope-row" id="mapScopeRow" hidden><div class="field"><label for="mapScope" id="mapScopeLabel">Statewise focus</label><select id="mapScope"><option value="all">All India</option></select><p class="helper" id="mapScopeHint">Show one state at a time for a clearer boundary map.</p></div><div class="field"><label for="mapDesign">Design look · 36</label><select id="mapDesign"><option value="signal">01 Signal violet</option><option value="coral">02 Coral press</option><option value="mint">03 Mint field</option><option value="saffron">04 Saffron atlas</option><option value="ink">05 Ink contour</option><option value="ultra">06 Ultramarine</option><option value="rose">07 Rose bulletin</option><option value="lime">08 Lime grid</option><option value="sky">09 Sky ledger</option><option value="plum">10 Plum dossier</option><option value="sand">11 Sand archive</option><option value="teal">12 Teal report</option><option value="ember">13 Ember signal</option><option value="slate">14 Slate data</option><option value="orchid">15 Orchid field</option><option value="ocean">16 Ocean wire</option><option value="clay">17 Clay newspaper</option><option value="moss">18 Moss briefing</option><option value="midnight">19 Midnight mono</option><option value="sun">20 Sunline</option><option value="berry">21 Berry index</option><option value="aqua">22 Aqua scope</option><option value="wine">23 Wine edition</option><option value="paper">24 Paper chart</option><option value="cobalt">25 Cobalt radar</option><option value="fern">26 Fern dossier</option><option value="neon">27 Neon pulse</option><option value="peach">28 Peach journal</option><option value="graphite">29 Graphite trace</option><option value="lavender">30 Lavender notes</option><option value="ruby">31 Ruby alert</option><option value="ice">32 Ice data</option><option value="ochre">33 Ochre atlas</option><option value="jade">34 Jade world</option><option value="noir">35 Noir contrast</option><option value="white">36 White canvas</option></select></div></div>
           <div class="map-boundary-tools" id="mapBoundaryTools" hidden>
@@ -808,6 +825,7 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
           <p class="helper" id="mapWorldCredits" hidden>Regional and world views use Natural Earth’s de facto boundaries.</p>
         </section>
         <section class="gen-area lab-output" aria-label="Map preview">
+          <div class="lab-actions map-history" role="group" aria-label="Map edit history"><button type="button" id="mapUndo" disabled>↶ Undo</button><button type="button" id="mapRedo" disabled>↷ Redo</button></div>
           <div class="graphic-stage"><canvas id="mapCanvas" width="1080" height="1350" role="img" aria-label="Map graphic preview"></canvas></div>
           <p id="mapStatus" role="status" class="helper lab-status"></p>
           <div class="lab-actions"><button type="button" class="btn-p" id="mapDownload" disabled>Download PNG</button><button type="button" id="mapApply" disabled>Use in poster</button></div>
@@ -1164,19 +1182,21 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
 
 </div>
 
-<script src="./assets/creative.js?v=story-layouts"></script>
+<script src="./assets/creative.js?v=poster-placement"></script>
 <script src="./assets/photo-search.js?v=carousel-visuals"></script>
 <script src="./assets/article-import.js?v=landing-entry"></script>
-<script src="./assets/studio.js?v=studio-shell"></script>
+<script src="./assets/studio.js?v=poster-placement"></script>
 <script src="./assets/image-generator.js"></script>
 <script src="./assets/social-publishing.js?v=studio-shell"></script>
 <script src="./assets/creator-tools.js?v=3"></script>
 <script src="./assets/india-map-inline.js?v=1"></script>
-<script src="./assets/map-widgets.js?v=1"></script>
-<script src="./assets/graphics-tools.js?v=21"></script>
+<script src="./assets/map-widgets.js?v=2"></script>
+<script src="./assets/bengaluru-metro.js?v=1"></script>
+<script src="./assets/graphics-tools.js?v=22"></script>
 <script src="./assets/cutout-brush.js?v=1"></script>
 <script src="./assets/photo-studio.js?v=2"></script>
-<script src="./assets/workspace.js?v=studio-shell"></script>
+<script src="./assets/workspace.js?v=poster-placement"></script>
+<script src="./assets/poster-placement.js?v=1"></script>
 <script src="./assets/studio-host.js?v=4"></script>
 </body>
 </html>

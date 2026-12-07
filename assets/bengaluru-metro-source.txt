@@ -1,0 +1,8 @@
+Bengaluru Metro editorial map data
+© OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+Source: Vonter/bmrcl-gtfs, commit b5c5a690bb2a3c9a7eb836119660cfee63e16e13
+https://github.com/Vonter/bmrcl-gtfs/tree/b5c5a690bb2a3c9a7eb836119660cfee63e16e13
+Contains selected full-length service shapes and parent stations from the GTFS
+feed and Kannada station names from its OpenStreetMap GeoJSON. Pink shows the
+Kalena Agrahara to S.G. Palya section in that feed. Timetables are omitted.
+The adapted data is distributed under ODbL 1.0. See bengaluru-metro-ODbL.txt.

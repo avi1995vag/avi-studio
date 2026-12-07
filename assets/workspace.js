@@ -2,7 +2,7 @@
 const draftCaptions = {carousel: '', poster: ''};
 const draftSources = {carousel: null, poster: null};
 const persistedImages = new WeakMap();
-const frameLayouts = new Set(['brief','cover','cta','split','text-focus','magazine','minimal','tweet','stats','timeline','news-card','chart-bar','hero-split','minimal-quote','dateline','spotlight','world-update','breaking-banner','editorial',...Object.keys(CREATIVE_TEMPLATES),...Object.keys(CAROUSEL_LAYOUTS)]);
+const frameLayouts = new Set(['freeform','brief','cover','cta','split','text-focus','magazine','minimal','tweet','stats','timeline','news-card','chart-bar','hero-split','minimal-quote','dateline','spotlight','world-update','breaking-banner','editorial',...Object.keys(CREATIVE_TEMPLATES),...Object.keys(CAROUSEL_LAYOUTS)]);
 const independentWorkspaces = new Set(['scheduler','imageGenerator','tools','studio']);
 let draftKind = 'carousel';
 let draftDB;
@@ -59,6 +59,15 @@ function normalizedFrame(frame) {
   }
   for(const [field,min,max] of [['photoX',0,1],['photoY',0,1],['photoZoom',1,2.5]]){
     if(Number.isFinite(frame[field])) clean[field] = Math.max(min,Math.min(max,frame[field]));
+  }
+  for (const key of ['title','body','photo']) {
+    const position = frame.placement?.[key];
+    if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) continue;
+    clean.placement ??= {};
+    clean.placement[key] = {
+      x:Math.max(0,Math.min(CANVAS_W-36,position.x)),
+      y:Math.max(0,Math.min(CANVAS_H-36,position.y)),
+    };
   }
   if(Array.isArray(frame.chartData)){
     clean.chartData = frame.chartData.slice(0,15).filter(item =>

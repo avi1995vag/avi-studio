@@ -617,3 +617,11 @@ canvas.preview.selected { border-color: var(--accent); outline: 2px solid var(--
   .cutout-brush-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cutout-brush-tools button { justify-self: start; }
 }
+
+.poster-placement-tools {display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; margin:.65rem 0;}
+.poster-placement-tools .helper {flex:1 0 100%; margin:0;}
+#posterCanvas[data-freeform="true"] {cursor:grab; touch-action:none;}
+#posterCanvas[data-placing="true"] {cursor:grabbing;}
+#posterCanvas.poster-drop-active {outline:3px dashed #8a65f0; outline-offset:-5px;}
+.map-metro-tools {padding:.85rem; border:1px solid #8a65f06b; border-radius:12px; margin-bottom:.75rem;}
+.map-history {margin-bottom:.65rem;}

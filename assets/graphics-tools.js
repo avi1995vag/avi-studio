@@ -88,7 +88,7 @@
   }
 
   function editable(ids,key,render) {
-    const fields = ids.map(get);
+    const fields = ids.map(get).filter(Boolean);
     try {
       const stored = JSON.parse(lsGet(key));
       if (stored) for (const field of fields) {
@@ -425,13 +425,14 @@
     const key = mapKey(value);
     return markColors[key] || (/^#[a-f0-9]{6}$/i.test(key) ? key : /^#[a-f0-9]{3}$/i.test(key) ? '#'+key.slice(1).split('').map(char=>char+char).join('') : '');
   };
+  const isMetro = () => territory.value==='bengaluru';
   const isIndia = () => territory.value.startsWith('india');
   const isStates = () => territory.value === 'indiaStates';
   const isDistricts = () => territory.value === 'indiaDistricts';
   const isPC = () => territory.value === 'indiaPC';
   const isAC = () => territory.value === 'indiaAC';
   const isBoundaryLayer = () => isDistricts() || isPC() || isAC();
-  const mapDataKey = () => isDistricts() ? 'districts' : isPC() ? 'pc' : isAC() ? 'ac' : isIndia() ? 'india' : 'world';
+  const mapDataKey = () => isMetro() ? 'metro' : isDistricts() ? 'districts' : isPC() ? 'pc' : isAC() ? 'ac' : isIndia() ? 'india' : 'world';
   const dataSets = {};
   let focusCode = '';
   let hitAreas = [];
@@ -878,17 +879,18 @@
   function renderMap() {
     activeFont = mapTypeface();
     mapCanvas.dataset.draggable = 'true';
-    const india = isIndia(), stateMode = isStates(), boundaryLayer = isBoundaryLayer();
+    const metro = isMetro(), india = isIndia(), stateMode = isStates(), boundaryLayer = isBoundaryLayer();
     // India boundary views are intentionally state-first. This avoids stale
     // district/constituency names leaking between different map layers.
-    get('mapCountryOptions').hidden = india;
+    if (get('mapMetroTools')) get('mapMetroTools').hidden = !metro;
+    get('mapCountryOptions').hidden = india || metro;
     get('mapStateOptions').hidden = !stateMode;
-    get('mapLayoutField').hidden = false;
-    get('mapScopeRow').hidden = false;
+    get('mapLayoutField').hidden = metro;
+    get('mapScopeRow').hidden = metro;
     mapScope.disabled = !boundaryLayer;
     syncScopeCopy(boundaryLayer);
     get('mapIndiaCredits').hidden = !india;
-    get('mapWorldCredits').hidden = india;
+    get('mapWorldCredits').hidden = india || metro;
     stateFocus.setAttribute('aria-pressed',String(Boolean(focusCode)));
     stateFocus.textContent = focusCode ? 'Show all India' : 'Focus state';
     hitAreas = [];
@@ -904,18 +906,21 @@
       mapScope.dataset.layer = mapDataKey();
     }
 
-    const baseTheme = (() => {
+    const metroEditor = self.AviBengaluruMetro;
+    const metroLook = get('mapMetroLook')?.value;
+    const metroLines = metro ? data.lines.filter(line=>get('mapMetroLine').value==='all' || line.name===get('mapMetroLine').value) : [];
+    const baseTheme = metro ? metroEditor.themes[metroLook] : (() => {
       const [bg,card,ink,accent,secondary] = designLooks[get('mapDesign').value] || designLooks.signal;
       return {bg,card,ink,accent,secondary,soft:ink+'bb',line:accent+'88'};
     })();
     const theme = get('mapUseCustomColors').checked ? {...baseTheme,bg:get('mapBackgroundColor').value,ink:get('mapTextColor').value,accent:get('mapAccentColor').value,card:get('mapPanelColor').value,soft:get('mapTextColor').value,line:get('mapAccentColor').value+'66'} : baseTheme;
-    const layout = get('mapLayout').value;
+    const layout = metro ? 'atlas' : get('mapLayout').value;
     get('mapComparisonTools').hidden = !(layout==='comparison' && (!india || stateMode || boundaryLayer));
     const height = Number(get('mapShape').value);
-    const credit = [get('mapSource').value.trim(),'Made with AvI Studio'].filter(Boolean).join('  ·  ');
+    const credit = [get('mapSource').value.trim(),metro ? '© OpenStreetMap contributors · Vonter bmrcl-gtfs (ODbL)' : 'Made with AvI Studio'].filter(Boolean).join('  ·  ');
     const titleSize = Number(get('mapTitleSize').value);
     const bodySize = Number(get('mapBodySize').value);
-    const {ctx,top,bottom,titleArea,deckArea} = begin(mapCanvas,height,theme,get('mapTitle').value || 'Untitled map',get('mapDeck').value,credit,'MAP GRAPHIC',{
+    const {ctx,top,bottom,titleArea,deckArea} = begin(mapCanvas,height,theme,get('mapTitle').value || (metro ? 'Namma Metro' : 'Untitled map'),get('mapDeck').value,credit,metro ? 'BENGALURU TRANSIT' : 'MAP GRAPHIC',{
       titleX:mapPositions.title.x,titleY:mapPositions.title.y,deckX:mapPositions.deck.x,deckY:mapPositions.deck.y,titleSize,bodySize,noFrame:true,
     });
     const focus = stateMode && focusCode ? data.states.find(state => state.code === focusCode) : null;
@@ -927,7 +932,11 @@
       ? (mapScope.options[mapScope.selectedIndex]?.textContent || 'the selected state')
       : 'All India';
     refreshFeaturePicker(data,scopedFeatures,scopeName);
-    const view = boundaryLayer ? featureBounds(scopedFeatures) : india ? indiaBounds(focus ? focus.bounds : data.bounds, Boolean(focus)) : regions[territory.value];
+    if (metro) {
+      get('mapBoundaryTools').hidden = true;
+      get('mapPlaceEditor').hidden = true;
+    }
+    const view = metro ? metroEditor.bounds(metroLines) : boundaryLayer ? featureBounds(scopedFeatures) : india ? indiaBounds(focus ? focus.bounds : data.bounds, Boolean(focus)) : regions[territory.value];
     const fills = new Map();
     const markStyles = new Map();
     const markNotes = new Map();
@@ -936,7 +945,7 @@
     const stateRows = [];
     let skipped = 0;
     const savedValues = get('mapValues').value;
-    const input = stateMode ? stateValues.value : (india && !boundaryLayer) ? '' : savedValues;
+    const input = metro ? '' : stateMode ? stateValues.value : (india && !boundaryLayer) ? '' : savedValues;
     for (const line of input.split('\n').filter(value => value.trim())) {
       const [label,raw,note] = line.split('|');
       const id = boundaryLayer ? featureIdentity(resolveBoundaryFeature(label,data,scopedFeatures)?.properties) : data.names.get(mapKey(label));
@@ -976,6 +985,9 @@
       for (const [,before,after] of mapDataRows(get('mapComparisonData').value)) for (const value of [before,after]) {
         if (value && colorToken(value)) categoryLegend.set(value,markColorValue(value));
       }
+    }
+    if (metro) for (const line of metroLines) {
+      categoryLegend.set(line.name+' Line',(metroLook==='paper' ? metroEditor.printColors : metroEditor.colors)[line.name]);
     }
     const values = [...fills.values()].filter(Number.isFinite);
     const beforeValues = comparison ? [...comparison.before.values()].filter(Number.isFinite) : [];
@@ -1022,7 +1034,7 @@
     ctx.lineJoin = 'round';
 
     function labelAt(label,x,y,color,id='') {
-      if (get('mapLabelMode').value==='off' || (id && placeStyle(id).visible===false)) return;
+      if ((!metro && get('mapLabelMode').value==='off') || (id && placeStyle(id).visible===false)) return;
       const labelSize = Number(get('mapLabelSize').value);
       const offset = id ? placeStyle(id).offset || {x:0,y:0} : {x:0,y:0};
       x += offset.x; y += offset.y;
@@ -1099,7 +1111,11 @@
     ctx.rect(map.x,map.y,map.width,map.height);
     ctx.clip();
 
-    if (india && !boundaryLayer) {
+    if (metro) {
+      pendingBoundaryLabels.push(...metroEditor.draw(ctx,map,theme,metroLines,data.stations,{
+        look:metroLook,labels:get('mapMetroLabels').value,language:get('mapMetroLanguage').value,
+      }));
+    } else if (india && !boundaryLayer) {
       const outline = polygonPath(data.outline,map.point);
       ctx.fillStyle = stateMode ? mixColor(theme.card,theme.ink,.18) : theme.accent;
       outlineHitPath = outline;
@@ -1164,7 +1180,8 @@
     let pinCount = 0;
     for (const line of get('mapPins').value.split('\n').filter(value => value.trim())) {
       const [label,latText,lonText] = line.split('|').map(value => value.trim());
-      const point = label && pinCount < 10 ? resolvePin(label,latText,lonText,data,scopedFeatures) : null;
+      const station = metro && !latText && data.stations.find(stop=>[stop.id,stop.name,stop.kannada].some(name=>mapKey(name)===mapKey(label)));
+      const point = label && pinCount < 10 ? (station ? {lon:station.point[0],lat:station.point[1]} : resolvePin(label,latText,lonText,data,scopedFeatures)) : null;
       if (!point) {
         skipped++;
         continue;
@@ -1241,10 +1258,10 @@
         text(ctx,label,x+29,y,210);
       });
     }
-    const scopedMessage = boundaryLayer ? 'Showing ' + scopedFeatures.length.toLocaleString('en-IN') + ' ' + (isDistricts() ? 'district' : isPC() ? 'Lok Sabha constituency' : 'Assembly constituency') + (scopeKey==='all' ? ' boundaries across India.' : ' boundaries in ' + scopeName + '.') + ' ' : '';
+    const scopedMessage = metro ? metroLines.map(line=>line.name).join(', ')+' · Drag station labels or the map to arrange your graphic. ' : boundaryLayer ? 'Showing ' + scopedFeatures.length.toLocaleString('en-IN') + ' ' + (isDistricts() ? 'district' : isPC() ? 'Lok Sabha constituency' : 'Assembly constituency') + (scopeKey==='all' ? ' boundaries across India.' : ' boundaries in ' + scopeName + '.') + ' ' : '';
     const markMessage = boundaryLayer && boundaryRows.length ? boundaryRows.length + (boundaryRows.length===1 ? ' boundary marked. ' : ' boundaries marked. ') : boundaryLayer ? 'Choose a boundary above to colour and label it. ' : '';
     mapStatus.textContent = (skipped ? skippedRows(skipped) + ' Add a supported place name or Label | latitude | longitude. ' : '') + scopedMessage + markMessage + 'Drag headline, map, pins, story cards, or an uploaded photo to arrange this composition.';
-    const subject = stateMode ? (focus ? focus.name : 'India, 36 states and union territories') : boundaryLayer ? scopeName + ' boundary map' : india ? 'India national outline' : 'Regional map';
+    const subject = metro ? 'Bengaluru Namma Metro' : stateMode ? (focus ? focus.name : 'India, 36 states and union territories') : boundaryLayer ? scopeName + ' boundary map' : india ? 'India national outline' : 'Regional map';
     mapCanvas.setAttribute('aria-label',subject + '. ' + boundaryRows.length + ' marked boundaries and ' + pinCount + ' visible pins.');
     enableMap(true);
   }
@@ -1255,7 +1272,9 @@
     inflight.add(key);
     mapStatus.textContent = 'Loading map data…';
     try {
-      if (key==='india') {
+      if (key==='metro') {
+        dataSets.metro = await self.AviBengaluruMetro.load();
+      } else if (key==='india') {
         const localMap = self.AVI_INDIA_MAP;
         let data;
         if (localMap) data = JSON.parse(JSON.stringify(localMap));
@@ -1334,14 +1353,18 @@
         }
         dataSets.world = data;
       }
-      if (key===mapDataKey()) renderMap();
+      if (key===mapDataKey()) {
+        renderMap();
+        if (undoButton) currentMapEdit = mapSnapshot();
+      }
     } catch (error) {
       console.error('Map layer error',key,error);
       if (key===mapDataKey()) mapStatus.textContent = 'Map data could not load: ' + (error?.message || 'unknown error');
     } finally { inflight.delete(key); }
   }
 
-  const saveMap = editable(['mapRegion','mapScope','mapDesign','mapTheme','mapLayout','mapTitle','mapDeck','mapValues','mapBulkData','mapComparisonData','mapPins','mapSource','mapShape','mapStateValues','mapLabels','mapLabelMode','mapLabelSize','mapFont','mapCustomFont','mapTitleSize','mapBodySize','mapScale','mapMarkerSize','mapOverlayScale','mapUseCustomColors','mapBackgroundColor','mapTextColor','mapAccentColor','mapPanelColor','mapMarkColor'],'app_mapGraphic',renderMap);
+  const mapFields = ['mapRegion','mapScope','mapDesign','mapTheme','mapLayout','mapTitle','mapDeck','mapValues','mapBulkData','mapComparisonData','mapPins','mapSource','mapShape','mapStateValues','mapLabels','mapLabelMode','mapLabelSize','mapFont','mapCustomFont','mapTitleSize','mapBodySize','mapScale','mapMarkerSize','mapOverlayScale','mapUseCustomColors','mapBackgroundColor','mapTextColor','mapAccentColor','mapPanelColor','mapMarkColor','mapMetroLine','mapMetroLook','mapMetroLabels','mapMetroLanguage'];
+  const saveMap = editable(mapFields,'app_mapGraphic',renderMap);
   const syncMapControls = () => {
     get('mapCustomColors').hidden = !get('mapUseCustomColors').checked;
     for (const [id,suffix] of [['mapTitleSize',''],['mapBodySize',''],['mapScale','%'],['mapMarkerSize','%']]) get(id+'Out').textContent = get(id).value+suffix;
@@ -1485,16 +1508,26 @@
     lsSet('app_mapPositions_v4',JSON.stringify(mapPositions));
     renderMap();
   });
+  let overlayAttempt = 0;
   get('mapOverlayFile').addEventListener('change',async event=>{
     const file = event.target.files?.[0];
     if (!file) return;
+    const attempt = ++overlayAttempt;
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.src = url;
-    try { await image.decode(); mapOverlayImage = image; get('mapOverlayClear').disabled = false; renderMap(); }
-    catch { mapStatus.textContent = 'That overlay image could not be opened. Try a JPEG, PNG, or WebP.'; }
+    try {
+      await image.decode();
+      if (attempt!==overlayAttempt) return;
+      mapOverlayImage = image;
+      get('mapOverlayClear').disabled = false;
+      renderMap();
+      recordMapEdit();
+    } catch {
+      if (attempt===overlayAttempt) mapStatus.textContent = 'That overlay image could not be opened. Try a JPEG, PNG, or WebP.';
+    } finally { URL.revokeObjectURL(url); }
   });
-  get('mapOverlayClear').addEventListener('click',()=>{ mapOverlayImage = null; get('mapOverlayFile').value = ''; get('mapOverlayClear').disabled = true; renderMap(); });
+  get('mapOverlayClear').addEventListener('click',()=>{ ++overlayAttempt; mapOverlayImage = null; get('mapOverlayFile').value = ''; get('mapOverlayClear').disabled = true; renderMap(); });
   syncMapControls();
 
   function canvasPoint(event) {
@@ -1544,6 +1577,7 @@
     if (mapCanvas.hasPointerCapture(event.pointerId)) mapCanvas.releasePointerCapture(event.pointerId);
     renderMap();
     syncPlaceEditor();
+    recordMapEdit();
   }
   mapCanvas.addEventListener('pointerup',endMapDrag);
   mapCanvas.addEventListener('pointercancel',endMapDrag);
@@ -1566,7 +1600,12 @@
     // Marks belong to a specific boundary layer. Never carry a PC or district
     // selection into Assembly mode (or vice versa).
     if (isBoundaryLayer()) get('mapValues').value = '';
-    renderMap();
+    if (isMetro()) {
+      if (get('mapTitle').value==='India at a glance') get('mapTitle').value='Namma Metro';
+      if (get('mapDeck').value==='State highlights and a location pin') get('mapDeck').value='Bengaluru rail network';
+      if (get('mapPins').value.replace(/\r/g,'')==='Koppal\nRaichur\nBallari\nGangavati') get('mapPins').value='';
+    }
+    saveMap();
   });
   mapScope.addEventListener('change',renderMap);
   mapCanvas.addEventListener('click',event=>{
@@ -1589,7 +1628,102 @@
     get('mapEditPlace').value=hit.code; syncPlaceEditor();
     mapStatus.textContent='Selected '+featureLabel(selectedPlace()?.properties)+'. Edit its label, value, and colour in the place editor.';
   });
-  document.addEventListener('avi-map-widgets-change',renderMap);
+  const undoButton = get('mapUndo'), redoButton = get('mapRedo');
+  const undoStack = [], redoStack = [];
+  const mapHistoryFields = [...mapFields,'mapStatePick'].map(get).filter(Boolean);
+  let restoringMap = false;
+  let editField = null;
+  function mapSnapshot() {
+    const widgets = self.AviMapWidgets?.getState();
+    return {
+      settings:JSON.stringify({
+        fields:mapHistoryFields.map(field=>field.type==='checkbox' ? field.checked : field.value),
+        positions:mapPositions,places:mapPlaceStyles,focusCode,widgets:widgets?.widgets,
+      }),
+      overlay:mapOverlayImage, selectedWidget:widgets?.selected,
+    };
+  }
+  let currentMapEdit = mapSnapshot();
+  function syncHistoryButtons() {
+    if (undoButton) undoButton.disabled = !undoStack.length;
+    if (redoButton) redoButton.disabled = !redoStack.length;
+  }
+  function recordMapEdit(field=null) {
+    if (!undoButton || restoringMap) return;
+    const next = mapSnapshot();
+    if (next.settings===currentMapEdit.settings && next.overlay===currentMapEdit.overlay) return;
+    if (!field || editField!==field) {
+      undoStack.push(currentMapEdit);
+      if (undoStack.length>40) undoStack.shift();
+    }
+    editField = field;
+    currentMapEdit = next;
+    redoStack.length = 0;
+    syncHistoryButtons();
+  }
+  function restoreMapEdit(from,to) {
+    if (dragState || !from.length) return;
+    const snapshot = from.pop();
+    to.push(currentMapEdit);
+    restoringMap = true;
+    try {
+      const next = JSON.parse(snapshot.settings);
+      mapHistoryFields.forEach((field,index)=>{
+        if (field.type==='checkbox') field.checked = next.fields[index];
+        else field.value = next.fields[index];
+      });
+      restoredMapScope = next.fields[mapHistoryFields.indexOf(mapScope)];
+      mapScope.dataset.layer = '';
+      mapPositions = next.positions;
+      mapPlaceStyles = next.places;
+      focusCode = next.focusCode;
+      ++overlayAttempt;
+      mapOverlayImage = snapshot.overlay;
+      get('mapOverlayFile').value = '';
+      get('mapOverlayClear').disabled = !mapOverlayImage;
+      self.AviMapWidgets?.restoreState({widgets:next.widgets,selected:snapshot.selectedWidget});
+      savePlaceStyles();
+      lsSet('app_mapPositions_v4',JSON.stringify(mapPositions));
+      syncMapControls();
+      saveMap();
+      syncPlaceEditor();
+      currentMapEdit = snapshot;
+      editField = null;
+    } finally {
+      restoringMap = false;
+      syncHistoryButtons();
+    }
+  }
+  undoButton?.addEventListener('click',()=>restoreMapEdit(undoStack,redoStack));
+  redoButton?.addEventListener('click',()=>restoreMapEdit(redoStack,undoStack));
+  if (undoButton) {
+    const lab = get('mapGraphicsLab');
+    for (const eventType of ['click','change','input']) lab.addEventListener(eventType,event=>{
+      if (event.target===undoButton || event.target===redoButton || event.target===mapCanvas) return;
+      const field = eventType==='input' && event.target.matches('textarea,input:not([type=checkbox]):not([type=file])') ? event.target : null;
+      Promise.resolve().then(()=>{
+        recordMapEdit(field);
+        if (eventType==='change') editField = null;
+      });
+    });
+    document.addEventListener('keydown',event=>{
+      if (!lab.getClientRects().length || !(event.ctrlKey || event.metaKey) || event.altKey ||
+          event.target.closest?.('input,textarea,select,[contenteditable],dialog')) return;
+      const key = event.key.toLowerCase();
+      if (key!=='z' && key!=='y') return;
+      const redo = key==='y' || event.shiftKey;
+      if (!(redo ? redoStack : undoStack).length) return;
+      event.preventDefault();
+      if (redo) restoreMapEdit(redoStack,undoStack); else restoreMapEdit(undoStack,redoStack);
+    });
+  }
+  document.addEventListener('avi-map-widgets-change',()=>{
+    renderMap();
+    if (!dragState && undoButton) Promise.resolve().then(()=>{
+      const active = document.activeElement;
+      recordMapEdit(active?.matches('textarea,input:not([type=checkbox])') ? active : null);
+    });
+  });
   get('mapGraphicsLab').addEventListener('creator-tool-open',()=>{ open = true; renderMap(); });
   // Map data is independent of the current visible tab and web-font loading.
   // Begin immediately so Map graphics is ready as soon as it is opened.

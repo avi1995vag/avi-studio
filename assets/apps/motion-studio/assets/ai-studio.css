@@ -69,3 +69,8 @@
 
 /* V11 API diagnostics */
 .ai-diagnostic{width:100%;margin-top:13px;background:#192f3a;border:1px solid #75a9ab;color:#e5fff8;padding:11px;font-weight:800}.ai-diagnostic:hover{background:#23434b}
+
+.showcase-script {display:grid; gap:9px; width:min(100%,650px); margin-top:20px;}
+.showcase-script label {font-weight:700;}
+.showcase-script textarea {resize:vertical; min-height:84px;}
+.showcase-script button {justify-self:start;}

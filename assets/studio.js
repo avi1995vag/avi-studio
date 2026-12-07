@@ -1160,7 +1160,8 @@ function drawSlide(canvas,slide,idx,{image,count=slides.length}={}){
   const img=finishPhoto(image === undefined ? (slideImageOverrides[ck]||imageCache[ck]) : image,slide.photoFinish);
   
   try{
-    if(Object.hasOwn(CAROUSEL_LAYOUTS,layout)) drawCarouselFrame(ctx,slide,idx,count,th,img,TF,isKan ? TF : BF);
+    if(layout==='freeform') window.AviPosterPlacement?.draw(ctx,slide,th,img,TF);
+    else if(Object.hasOwn(CAROUSEL_LAYOUTS,layout)) drawCarouselFrame(ctx,slide,idx,count,th,img,TF,isKan ? TF : BF);
     else if(Object.hasOwn(CREATIVE_TEMPLATES,layout)) drawCreativeFrame(ctx,slide,idx,count,th,img,TF,BF);
     else if(layout==='brief') drawBrief(ctx,slide,idx,th,img,TF,BF,count);
     else if(layout==='news-card') drawNewsCard(ctx,slide,idx,W,H,th,img,TF,BF,isLast);
@@ -2876,6 +2877,7 @@ function approveLinkSource(){
 
 function drawSlideOnCanvas(canvas, slide, idx, language){
   canvas.parentElement.hidden = false;
+  canvas.dataset.freeform = String(slide.layout==='freeform');
   const ck = slide.cacheKey || slide.id;
   const posterImg = posterImageCache[ck] || null;
 
@@ -3164,23 +3166,29 @@ function clearPosterImage(){
   showPosterPhoto('Image cleared. You can add another photo.');
 }
 
+function decodePosterUpload(file){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = ()=>resolve(loadImg(reader.result,null,5000).catch(()=>null));
+    reader.onerror = ()=>reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 document.getElementById('posterImgUpload').addEventListener('change',async event=>{
   const file = event.target.files[0];
   event.target.value = '';
   if(!file || !posterSlide) return;
   if(file.size>15_000_000) return showPosterPhoto('Choose an image file under 15 MB.',true);
   const attempt = ++posterPhotoAttempt;
-  const reader = new FileReader();
-  reader.onload = async () => {
-    const image = await loadImg(reader.result,null,5000).catch(()=>null);
+  try {
+    const image = await decodePosterUpload(file);
     if(attempt!==posterPhotoAttempt) return;
     if(image) applyPosterPhoto(image,'Image uploaded and ready to export.',attempt);
     else showPosterPhoto('This file could not be decoded. Try a JPEG, PNG, or WebP.',true);
-  };
-  reader.onerror = () => {
+  } catch {
     if(attempt===posterPhotoAttempt) showPosterPhoto('This file could not be read.',true);
-  };
-  reader.readAsDataURL(file);
+  }
 });
 
 /* ═══════════════════════════════════════════════════════════
