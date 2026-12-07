@@ -36,3 +36,11 @@
 .metro-mode .stageWrap {justify-self:stretch;min-height:0;}
 #metroAnimatedRoutes {display:grid;gap:4px;max-height:120px;overflow:auto;}
 #metroAnimatedRoutes label {display:flex;align-items:center;gap:6px;}
+.metro-mode .studio,.metro-mode .stageWrap,.metro-mode .stage,.metro-mode .stageSurface {background:var(--metro-stage-bg,#faf5e9);}
+.metro-mode .stage {box-shadow:none;border-color:color-mix(in srgb,var(--metro-stage-bg,#faf5e9),#8498b4 30%);}
+.metro-mode .studio {padding:5px;}
+#metroStationList {max-height:240px;}
+#metroStationList li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;}
+#metroStationList button:first-child {overflow-wrap:anywhere;}
+#metroAddStopName {width:auto;flex:1 1 120px;min-width:0;}
+#metroAnimatedRoutes .metro-order:not(:empty) {margin-left:auto;min-width:1.5em;text-align:center;border-radius:4px;background:#294467;color:#eef6ff;}

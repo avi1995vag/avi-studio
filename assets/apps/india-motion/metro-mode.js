@@ -10,24 +10,31 @@
   const region=([lon,lat])=>lon>=77.27 && lon<=78.08 && lat>=12.62 && lat<=13.40;
   const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 
-  const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType'];
+  const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType','metroSequence','metroVideoStops','metroSeconds'];
   const past=[],future=[], trackCache=new WeakMap();
-  let baseline, seek=()=>{}, animated=null;
+  let baseline, seek=()=>{}, animated=null, edits={};
+  const routeKey=line=>JSON.stringify([line.name,line.path[0],line.path.at(-1),line.path.length]);
+  const editsFor=line=>edits[routeKey(line)] || {names:{},removed:[],added:[]};
+  const stopName=stop=>get('metroLanguage').value==='kn' && stop.kannada ? stop.kannada : stop.name;
+  const selectedRoutes=(lines=currentLines())=>animated===null?lines:animated.map(i=>lines[i]).filter(Boolean);
+  const sequential=()=>get('metroSequence').value==='sequential';
+  const seconds=()=>Math.min(90,Math.max(6,Number(get('metroSeconds').value)||12));
+  const total=()=>seconds()*(sequential()?Math.max(1,selectedRoutes().length):1)+2;
+  const stageBackground=()=>document.body.style.setProperty('--metro-stage-bg',engine.themes[get('metroLook').value].bg);
   const currentLines=()=>routes.length?routes:allLines.filter(line=>selection.includes(line.name));
   const currentTrack=line=>{
-    if(trackCache.has(line))return trackCache.get(line);
+    const layer=editsFor(line), key=routeKey(line);
+    const cached=trackCache.get(line);
+    if(cached && cached.edit===edits[key])return cached;
     const track=engine.track(line.path);
-    const stops=line.stops.map(stop=>{
-      let best=Infinity, nearest=0;
-      track.path.forEach(([x,y],i)=>{
-        const distance=(x-stop.point[0])**2+(y-stop.point[1])**2;
-        if(distance<best){best=distance;nearest=i;}
-      });
-      return track.cumulative[nearest]/(track.length || 1);
-    });
-    const pause=.45/(stops.length || 1);
+    const stations=[...line.stops,...layer.added].filter(stop=>!layer.removed.includes(stop.id)).map(stop=>{
+      const name=layer.names[stop.id], found=engine.locateOnTrack(track,stop.point);
+      return {stop:name?{...stop,name,kannada:name}:stop,fraction:found.fraction};
+    }).sort((a,b)=>a.fraction-b.fraction);
+    const stops=stations.map(item=>item.fraction), pause=.45/(stops.length || 1);
     const timeline=stops.map((distance,i)=>({distance,start:distance*.55+i*pause,end:distance*.55+(i+1)*pause}));
-    const record={track,stops,timeline};trackCache.set(line,record);return record;
+    const record={track,stops,timeline,stations:stations.map(item=>item.stop),edit:edits[key]};
+    trackCache.set(line,record);return record;
   };
   function timedProgress(record,progress){
     if(get('metroAnimation').value!=='stops')return progress;
@@ -38,26 +45,74 @@
       if(progress<=stop.end)return stop.distance;
       previous=stop;
     }
-    return 1;
+    return previous.distance+(1-previous.distance)*Math.max(0,progress-previous.end)/Math.max(.001,1-previous.end);
   }
   function selectedLine(lines=currentLines()){
     return lines[Number(get('metroTrainRoute').value)] || lines[0];
   }
+  function updateStops(line,changes){
+    edits={...edits,[routeKey(line)]:{...editsFor(line),...changes}};
+    refreshStops();remember();record();
+  }
   function refreshStops(){
-    const line=selectedLine();
-    const stops=line?.stops || [];
+    const line=selectedLine(), stops=line?currentTrack(line).stations:[];
     get('metroStopCount').textContent=stops.length ? '· '+stops.length : '';
-    get('metroStationList').replaceChildren(...stops.map(function(stop,index){
+    get('metroAddStop').disabled=get('metroResetStops').disabled=!line;
+    get('metroStationList').replaceChildren(...stops.map((stop,index)=>{
       const li=document.createElement('li'),button=document.createElement('button');
-      button.type='button';
-      button.textContent=get('metroLanguage').value==='kn' && stop.kannada ? stop.kannada : stop.name;
+      button.type='button';button.textContent=stopName(stop);
       button.onclick=()=>{
-        const record=currentTrack(line);
-        seek(get('metroAnimation').value==='stops' ? record.timeline[index].start : record.stops[index]);
+        const record=currentTrack(line), selected=selectedRoutes(), i=selected.indexOf(line);
+        if(i<0){report('Select '+line.name+' in Animate routes first.');return;}
+        const plan=engine.playback(0,selected.length,sequential(),seconds());
+        const phase=get('metroAnimation').value==='stops'?record.timeline[index].start:record.stops[index];
+        seek(plan.playEnd*((sequential()?i:0)+phase)/plan.slots);
       };
-      li.append(button);return li;
+      const rename=document.createElement('button'),remove=document.createElement('button');
+      rename.type=remove.type='button';rename.textContent='Edit';remove.textContent='Remove';
+      rename.setAttribute('aria-label','Edit '+stopName(stop));
+      remove.setAttribute('aria-label','Remove '+stopName(stop));
+      rename.onclick=()=>{
+        const field=document.createElement('input');
+        field.value=stopName(stop);field.maxLength=100;field.setAttribute('aria-label','Station name');
+        const save=document.createElement('button');save.type='button';save.textContent='Save';
+        const apply=()=>{
+          const value=field.value.trim();
+          if(value)updateStops(line,{names:{...editsFor(line).names,[stop.id]:value}});
+          else refreshStops();
+        };
+        save.onclick=apply;
+        field.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();apply();}if(event.key==='Escape')refreshStops();};
+        li.replaceChildren(field,save);field.focus();field.select();
+      };
+      remove.onclick=()=>updateStops(line,{removed:[...editsFor(line).removed,stop.id]});
+      li.append(button,rename,remove);return li;
     }));
   }
+  get('metroAddStop').onclick=async()=>{
+    const line=selectedLine(),field=get('metroAddStopName'),raw=field.value.trim();
+    if(!line||!raw){report('Enter a station or name with coordinates.');return;}
+    const ticket=++request;
+    report('Verifying station…');
+    try{
+      const stop=await resolvePlace(raw);
+      if(ticket!==request||selectedLine()!==line)return;
+      const found=engine.locateOnTrack(currentTrack(line).track,stop.point);
+      if(found.distance>.006)throw Error('This location is too far from '+line.name+'. Choose a stop along the route.');
+      const layer=editsFor(line);
+      if(currentTrack(line).stations.some(item=>item.id===stop.id))throw Error('This stop is already on the route.');
+      const existing=line.stops.some(item=>item.id===stop.id)||layer.added.some(item=>item.id===stop.id);
+      updateStops(line,{added:existing?layer.added:[...layer.added,{...stop,point:found.point}],
+        removed:layer.removed.filter(id=>id!==stop.id)});
+      field.value='';report('Stop added to '+line.name+'.');
+    }catch(error){if(ticket===request)report(error.message);}
+  };
+  get('metroResetStops').onclick=()=>{
+    const line=selectedLine();
+    if(!line)return;
+    const {[routeKey(line)]:discarded,...remaining}=edits;
+    edits=remaining;refreshStops();remember();record();
+  };
   function refreshRoutes(index=0){
     const lines=currentLines(),field=get('metroTrainRoute');
     field.replaceChildren(...lines.map((line,i)=>new Option(line.name+(line.status && line.status!=='open'?' · Schematic':''),String(i))));
@@ -65,12 +120,15 @@
     animatedList.replaceChildren(...lines.map((line,i)=>{
       const label=document.createElement('label'),check=document.createElement('input');
       check.type='checkbox';check.value=String(i);check.checked=animated===null||animated.includes(i);
-      label.append(check,line.name);return label;
+      const name=document.createElement('span');name.textContent=line.name;
+      const position=document.createElement('span');position.className='metro-order';
+      label.append(check,name,position);return label;
     }));
+    showSequenceOrder();
     refreshStops();
   }
   function snapshot(){
-    return {selection:[...selection],routes,appliedText,appliedType,animated:animated && [...animated],
+    return {selection:[...selection],routes,appliedText,appliedType,edits,animated:animated && [...animated],
       fields:fields.map(id=>{const el=get(id);return el.type==='checkbox'?el.checked:el.value;})};
   }
   function buttons(){
@@ -91,7 +149,7 @@
     ++request;
     to.push(baseline);baseline=from.pop();
     const index=fields.indexOf('metroTrainRoute');
-    selection=baseline.selection;routes=baseline.routes;appliedText=baseline.appliedText;appliedType=baseline.appliedType;animated=baseline.animated;input.value=appliedText;
+    selection=baseline.selection;routes=baseline.routes;appliedText=baseline.appliedText;appliedType=baseline.appliedType;animated=baseline.animated;edits=baseline.edits;input.value=appliedText;
     for(const check of list.querySelectorAll('input'))check.checked=selection.includes(check.value);
     fields.forEach((id,i)=>{
       const el=get(id),value=baseline.fields[i];
@@ -99,11 +157,11 @@
       else if(i!==index)el.value=value;
     });
     refreshRoutes(Number(baseline.fields[index])||0);
-    report('');remember();buttons();
+    stageBackground();report('');remember();buttons();
   }
 
   function remember(){
-    try {localStorage.setItem(storeKey,JSON.stringify({selection,routeText:appliedText,routeType:appliedType,animated,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
+    try {localStorage.setItem(storeKey,JSON.stringify({selection,edits,sequence:get('metroSequence').value,videoStops:get('metroVideoStops').checked,seconds:seconds(),routeText:appliedText,routeType:appliedType,animated,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
   }
   function restore(){
     try {return JSON.parse(localStorage.getItem(storeKey)) || {};} catch {return {};}
@@ -127,6 +185,10 @@
       }));
     } catch {report('Future corridor data could not load. The operating network is available.');}
     const saved=restore();
+    edits=saved.edits && typeof saved.edits==='object' ? saved.edits : {};
+    get('metroSequence').value=saved.sequence==='together'?'together':'sequential';
+    get('metroVideoStops').checked=saved.videoStops!==false;
+    get('metroSeconds').value=String(Number(saved.seconds)||12);
     const previous=Array.isArray(saved.selection)?saved.selection.filter(name=>allLines.some(line=>line.name===name)):[];
     selection=previous.length?previous:data.lines.map(line=>line.name);
     if(['paper','night','blueprint'].includes(saved.look))get('metroLook').value=saved.look;
@@ -153,7 +215,7 @@
     }
     if(input.value.trim()) await build();
     animated=Array.isArray(saved.animated)?saved.animated.filter(Number.isInteger):null;
-    refreshRoutes();baseline=snapshot();buttons();
+    refreshRoutes();stageBackground();baseline=snapshot();buttons();
   }
 
   async function open(){
@@ -293,26 +355,43 @@
       const [west,east,south,north]=engine.bounds(lines);
       const aspect=Math.cos((south+north)*Math.PI/360);
       const pitch=Math.cos(Number(get('metroTilt').value)*Math.PI/180);
-      const moving=new Set(lines.filter((line,i)=>animated===null||animated.includes(i)));
-      const trains=[...moving].filter(line=>!line.status||line.status==='open');
-      const following=get('metroCamera').value==='follow' && trains.length>0;
+      const selected=selectedRoutes(lines);
+      const plan=engine.playback(progress,selected.length,sequential(),seconds());
+      const focus=selected[plan.index];
+      const visibleTrains=sequential()?(focus?[focus]:[]):selected;
+      const trains=new Set(plan.overview>=1?[]:visibleTrains);
       const poses=new Map(lines.map(line=>{
+        const i=selected.indexOf(line);
+        const phase=sequential()?(i<0||i<plan.index?1:i===plan.index?plan.local:0):plan.local;
         const record=currentTrack(line);
-        return [line,engine.sampleTrack(record.track,timedProgress(record,progress))];
+        return [line,engine.sampleTrack(record.track,timedProgress(record,phase))];
       }));
       const routeCenter=[(west+east)/2,(south+north)/2];
-      const centers=trains.map(line=>poses.get(line).point);
+      const centers=visibleTrains.map(line=>poses.get(line).point);
       const xs=centers.map(([lon])=>lon),ys=centers.map(([,lat])=>lat);
       const spanX=Math.max(...xs)-Math.min(...xs),spanY=Math.max(...ys)-Math.min(...ys);
-      const center=following ? [(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2] : routeCenter;
-      const width=Math.max(1,W-80*u),height=Math.max(1,H-66*u);
+      const follow=get('metroCamera').value==='follow' && visibleTrains.length>0;
+      const start=sequential()?Math.min(1,plan.local*10):1;
+      const end=sequential() && plan.index<selected.length-1?Math.min(1,(1-plan.local)*10):1;
+      const approach=Math.min(start,end);
+      const blend=follow?(1-plan.overview)*approach*approach*(3-2*approach):0;
+      const trainCenter=follow?[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2]:routeCenter;
+      const center=routeCenter.map((value,i)=>value+(trainCenter[i]-value)*blend);
+      const showList=get('metroVideoStops').checked && selected.some(line=>currentTrack(line).stations.length);
+      const rail=showList?Math.min(W*.36,350*u):0, mapWidth=W-rail;
+      const width=Math.max(1,mapWidth-66*u),height=Math.max(1,H-58*u);
       const fitted=Math.min(width/((east-west)*aspect),height/((north-south)*pitch));
-      const scale=following ? Math.min(fitted*2.65*Math.max(1,zoom),width/((spanX+.025)*aspect),height/((spanY+.025)*pitch)) : fitted*Math.max(.85,zoom);
-      const map={x:0,y:0,width:W,height:H,point:([lon,lat])=>[W/2+(lon-center[0])*scale*aspect,H/2-10*u+(center[1]-lat)*scale*pitch]};
-      const stations=[...new Map(lines.flatMap(line=>line.stops).map(stop=>[stop.id,operatingStations.get(stop.id)||stop])).values()];
+      const close=follow?Math.min(fitted*4.8*Math.max(1,zoom),width/((spanX+.016)*aspect),height/((spanY+.016)*pitch)):fitted;
+      const scale=follow?fitted+(Math.max(fitted,close)-fitted)*blend:fitted*(1+(Math.max(.85,zoom)-1)*(1-plan.overview));
+      const map={x:0,y:0,width:mapWidth,height:H,point:([lon,lat])=>[mapWidth/2+(lon-center[0])*scale*aspect,H/2-10*u+(center[1]-lat)*scale*pitch]};
+      const stopGroups=new Map(lines.map(line=>[line,currentTrack(line).stations]));
+      const order=[...lines.filter(line=>line!==focus),...(focus?[focus]:[])];
+      const stations=[...new Map(order.flatMap(line=>stopGroups.get(line)).map(stop=>[stop.id,stop])).values()];
+      const renderingReveal=get('metroAnimation').value==='reveal'&&!plan.complete;
+      ctx.save();ctx.beginPath();ctx.rect(0,0,mapWidth,H);ctx.clip();
       const labels=engine.draw(ctx,map,theme,lines,stations,{look,train:get('metroTrain').checked,progress,
         language:get('metroLanguage').value,labels:get('metroLabels').value,custom:routes.length>0,
-        fullCanvas:true, unit:u,poses,reveal:get('metroAnimation').value==='reveal',animated:moving});
+        fullCanvas:true,unit:u,poses,reveal:renderingReveal,animated:new Set(selected),trains,stopGroups});
       const placed=[];
       for(const item of labels){
         const size=19*u;
@@ -320,11 +399,37 @@
         const width=Math.min(240*u,ctx.measureText(item.label).width)+12*u;
         for(const offset of [[8,-14],[-width-8,-14],[8,14],[-width-8,14]]){
           const left=item.x+offset[0],top=item.y+15+offset[1]*u;
-          if(left<10*u || left+width>W-10*u || top<8*u || top+24*u>H-36*u ||
+          if(left<10*u || left+width>mapWidth-10*u || top<8*u || top+24*u>H-36*u ||
             placed.some(box=>left<box.x+box.w+4*u&&left+width+4*u>box.x&&top<box.y+26*u&&top+26*u>box.y))continue;
           ctx.fillStyle=theme.bg;ctx.fillRect(left,top,width,24*u);
           label(item.label,left+6*u,top+12*u,19,theme.ink,width-12*u);
           placed.push({x:left,y:top,w:width});break;
+        }
+      }
+      ctx.restore();
+      if(showList){
+        ctx.fillStyle=theme.card;
+        ctx.fillRect(mapWidth,0,rail,H);
+        ctx.fillStyle=theme.line;
+        ctx.fillRect(mapWidth,0,1.5*u,H);
+        const rowHeight=40*u, pageSize=Math.max(4,Math.floor((H-160*u)/rowHeight));
+        const pages=[];
+        for(const line of (sequential()&&focus?[focus]:selected)){
+          const names=currentTrack(line).stations;
+          for(let i=0;i<names.length;i+=pageSize)pages.push({line,offset:i,names:names.slice(i,i+pageSize),total:names.length});
+        }
+        const page=pages[Math.min(pages.length-1,Math.floor(plan.local*pages.length))];
+        if(page){
+          const x=mapWidth+20*u, available=rail-40*u;
+          ctx.fillStyle=engine.routeColor(page.line,look);
+          ctx.fillRect(x,32*u,available,4*u);
+          label(page.line.name,x,60*u,25,theme.ink,available);
+          label((get('metroLanguage').value==='kn'?'ನಿಲ್ದಾಣಗಳು':'Stations')+' · '+(page.offset+1)+'–'+(page.offset+page.names.length)+' / '+page.total,x,94*u,16,theme.soft,available);
+          page.names.forEach((stop,i)=>{
+            const y=(133+i*40)*u;
+            label(String(page.offset+i+1).padStart(2,'0'),x,y,15,theme.soft,28*u);
+            label(stopName(stop),x+35*u,y,19,theme.ink,available-35*u);
+          });
         }
       }
       if(lines.some(line=>line.status && line.status!=='open'))label('Dashed lines are schematic',18*u,H-36*u,13,theme.soft);
@@ -333,12 +438,25 @@
     ctx.restore();
   }
 
+  function showSequenceOrder(){
+    const lines=currentLines(), order=animated===null?lines.map((_,i)=>i):animated;
+    for(const check of animatedList.querySelectorAll('input')){
+      const index=order.indexOf(Number(check.value));
+      check.closest('label').querySelector('.metro-order').textContent=sequential()&&index>=0 ? String(index+1) : '';
+    }
+  }
+
   function selectAnimated(values){
     animated=values;
     for(const check of animatedList.querySelectorAll('input'))check.checked=values===null||values.includes(Number(check.value));
-    remember();record();
+    showSequenceOrder();remember();record();
   }
-  animatedList.addEventListener('change',()=>selectAnimated(Array.from(animatedList.querySelectorAll('input:checked'),check=>Number(check.value))));
+  animatedList.addEventListener('change',event=>{
+    const index=Number(event.target.value);
+    if(!Number.isInteger(index))return;
+    const previous=animated===null?currentLines().map((_,i)=>i):animated;
+    selectAnimated(event.target.checked?[...previous.filter(i=>i!==index),index]:previous.filter(i=>i!==index));
+  });
   get('metroAnimateAll').onclick=()=>selectAnimated(null);
   get('metroAnimateNone').onclick=()=>selectAnimated([]);
   list.addEventListener('change',()=>pick(Array.from(list.querySelectorAll('input:checked'),x=>x.value)));
@@ -352,7 +470,10 @@
     input.value='Purple | Whitefield | Indiranagar | Majestic\nGreen | Majestic | Jayanagar | RV Road\nYellow | RV Road | Silk Board | Bommasandra';
     void build();
   });
-  for(const id of fields)get(id).addEventListener('change',()=>{refreshStops();remember();record();});
+  for(const id of fields)get(id).addEventListener('change',()=>{
+    if(id==='metroTrainRoute'||id==='metroLanguage')refreshStops();
+    showSequenceOrder();stageBackground();remember();record();
+  });
   get('metroUndo').onclick=()=>step(past,future);
   get('metroRedo').onclick=()=>step(future,past);
   document.addEventListener('keydown',event=>{
@@ -365,7 +486,7 @@
     event.preventDefault();
     if(redo)step(future,past);else step(past,future);
   });
-  window.AviIndiaMetro={open,close,draw,async importText(source,signal){
+  window.AviIndiaMetro={open,close,draw,duration:total,async importText(source,signal){
     await open();
     if(signal?.aborted)return;
     input.closest('details').open=true;

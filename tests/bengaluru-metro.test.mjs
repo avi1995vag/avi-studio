@@ -72,3 +72,24 @@ test('samples train position by travelled distance, including the exact route en
   assert.ok(Math.abs(metro.sampleTrack(route,.5).point[1]-12.92)<1e-9);
   assert.equal(metro.sampleTrack(route,1).point[1],12.94);
 });
+
+test('plays selected routes sequentially with a final full-network hold',()=>{
+  const start=metro.playback(0,2,true,12), next=metro.playback(.5,2,true,12);
+  assert.equal(start.index,0);
+  assert.equal(start.local,0);
+  assert.equal(next.index,1);
+  assert.ok(next.local>0 && next.local<.1);
+  const end=metro.playback(1,2,true,12);
+  assert.equal(end.local,1);
+  assert.equal(end.overview,1);
+  assert.equal(end.complete,true);
+  assert.equal(metro.playback(.5,2,false,12).index,0);
+});
+
+test('a station aligns continuously to the nearest point of the route',()=>{
+  const shape=metro.track([[77.5,12.9],[77.6,12.9],[77.7,12.9]]);
+  const candidate=metro.locateOnTrack(shape,[77.55,12.902]);
+  assert.ok(Math.abs(candidate.fraction-.25)<.00001);
+  assert.ok(Math.abs(candidate.point[1]-12.9)<.00001);
+  assert.ok(Math.abs(candidate.distance-.002)<.00001);
+});

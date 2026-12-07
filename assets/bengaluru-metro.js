@@ -120,6 +120,30 @@
     return {point:[start[0]+(end[0]-start[0])*t,start[1]+(end[1]-start[1])*t],start,end,index:i};
   }
 
+  function locateOnTrack(track,point){
+    const aspect=Math.cos(point[1]*Math.PI/180);
+    let best={distance:Infinity,fraction:0,point};
+    for(let i=1;i<track.path.length;i++){
+      const [ax,ay]=track.path[i-1], [bx,by]=track.path[i];
+      const dx=(bx-ax)*aspect,dy=by-ay;
+      const px=(point[0]-ax)*aspect,py=point[1]-ay;
+      const t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
+      const distance=Math.hypot(px-dx*t,py-dy*t);
+      if(distance<best.distance)best={distance,point:[ax+(bx-ax)*t,ay+dy*t],
+        fraction:(track.cumulative[i-1]+(track.cumulative[i]-track.cumulative[i-1])*t)/(track.length||1)};
+    }
+    return best;
+  }
+
+  function playback(progress,count,sequential,seconds=12){
+    const slots=sequential?Math.max(1,count):1, outro=2/(slots*seconds+2);
+    const playEnd=1-outro;
+    const raw=Math.max(0,Math.min(slots,progress/playEnd*slots));
+    const index=Math.min(slots-1,Math.floor(raw));
+    const transition=Math.max(0,Math.min(1,(progress-playEnd)/outro*2));
+    return {index,local:raw-index,overview:transition*transition*(3-2*transition),complete:progress>=playEnd,playEnd,slots};
+  }
+
   function drawTrain(ctx,map,pose,color,theme,size=1) {
     const [x,y]=map.point(pose.point), [ax,ay]=map.point(pose.start), [bx,by]=map.point(pose.end);
     ctx.save();
@@ -196,8 +220,9 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    const visibleIds = new Set(lines.flatMap(line=>line.stops.map(stop=>stop.id)));
-    const markedIds = new Set(lines.flatMap(line=>line.selected || [line.stops[0].id,line.stops.at(-1).id]));
+    const groups=lines.map(line=>options.stopGroups?.get(line)||line.stops);
+    const visibleIds = new Set(groups.flatMap(stops=>stops.map(stop=>stop.id)));
+    const markedIds = new Set(lines.flatMap((line,i)=>line.selected || [groups[i][0]?.id,groups[i].at(-1)?.id]));
     const visible = stations.filter(stop=>visibleIds.has(stop.id));
     const important = stop=>markedIds.has(stop.id) || (!options.custom && (stop.lines?.length || 0)>1);
     for (const stop of visible) {
@@ -210,8 +235,8 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    if (options.train) lines.filter(line=>!line.status || line.status==='open').forEach((line,i)=>{
-      if(options.animated && !options.animated.has(line))return;
+    if (options.train) lines.filter(line=>!line.status || line.status==='open' || line.status==='concept').forEach((line,i)=>{
+      if(options.trains ? !options.trains.has(line):options.animated && !options.animated.has(line))return;
       const pose=options.poses?.get(line) || sampleTrack(track(line.path),options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1));
       drawTrain(ctx,map,pose,routeColor(line,options.look),theme,options.unit || 1);
     });
@@ -225,5 +250,5 @@
       });
   }
 
-  self.AviBengaluruMetro = {load,bounds,draw,track,sampleTrack,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
+  self.AviBengaluruMetro = {load,bounds,draw,track,sampleTrack,locateOnTrack,playback,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
 })();
