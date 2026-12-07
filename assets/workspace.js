@@ -60,7 +60,7 @@ function normalizedFrame(frame) {
   for(const [field,min,max] of [['photoX',0,1],['photoY',0,1],['photoZoom',1,2.5]]){
     if(Number.isFinite(frame[field])) clean[field] = Math.max(min,Math.min(max,frame[field]));
   }
-  for (const key of ['title','body','photo']) {
+  for (const key of ['title','body','photo','date']) {
     const position = frame.placement?.[key];
     if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) continue;
     clean.placement ??= {};
@@ -68,6 +68,25 @@ function normalizedFrame(frame) {
       x:Math.max(0,Math.min(CANVAS_W-36,position.x)),
       y:Math.max(0,Math.min(CANVAS_H-36,position.y)),
     };
+  }
+  const layerSize = value=>Number.isFinite(value) ? Math.max(20,Math.min(150,value)) : 100;
+  if(typeof frame.posterDate?.value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(frame.posterDate.value)){
+    const date = new Date(frame.posterDate.value+'T12:00:00Z');
+    if(Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===frame.posterDate.value){
+      clean.posterDate={value:frame.posterDate.value,size:layerSize(frame.posterDate.size)};
+    }
+  }
+  if(Array.isArray(frame.posterImages)){
+    clean.posterImages=frame.posterImages.slice(0,6).filter(item=>
+      typeof item?.src==='string' && item.src.length<=4_000_000 &&
+      /^data:image\/(jpeg|png|webp);base64,/i.test(item.src) &&
+      Number.isFinite(item.x) && Number.isFinite(item.y)
+    ).map(item=>({
+      src:item.src,
+      x:Math.max(0,Math.min(CANVAS_W-36,item.x)),
+      y:Math.max(0,Math.min(CANVAS_H-36,item.y)),
+      size:layerSize(item.size),
+    }));
   }
   if(Array.isArray(frame.chartData)){
     clean.chartData = frame.chartData.slice(0,15).filter(item =>
@@ -118,6 +137,7 @@ async function hydrateDraft(draft) {
        !/^data:image\/(jpeg|png|webp);base64,/i.test(frame.image)) throw new Error('Unsupported draft image.');
     return loadImg(frame.image, null, 4000);
   }));
+  if(draft.mode==='poster') await window.AviPosterPlacement?.loadImages(clean[0]);
   const lang = ['English','Kannada','Bilingual'].includes(draft.lang) ? draft.lang : 'English';
   const kind = draft.mode;
   draftCaptions[kind] = draft.caption.slice(0, 12000);

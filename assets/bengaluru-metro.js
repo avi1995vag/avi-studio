@@ -25,6 +25,95 @@
     return {lines,stations:[...stations.values()],features:[],names:new Map()};
   }
 
+  const aliases = {
+    'majestic':'KGWA','mg road':'MAGR','rv road':'RVR','kr puram':'KRAM','k r puram':'KRAM',
+    'vidhana soudha':'VDSA','central college':'VSWA','hosahalli':'HSLI','nayandahalli':'NYHM',
+    'whitefield':'WHTM','bommasandra':'BMSD','hebbagodi':'HBGI','konappana agrahara':'ECTN',
+    'ksr railway station':'BRCS','mysuru road':'MYRD','sg palya':'SGRC','s g palya':'SGRC',
+    'silk board':'SBJT','sampige road':'SPGD','kuvempu road':'KVPR',
+  };
+  const key = value=>String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\u200b-\u200d]/g,'')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
+
+  function matchStop(name,stations) {
+    const query = key(name);
+    if (!query) return [];
+    const exact = stations.filter(stop=>[stop.id,stop.name,stop.kannada].some(value=>key(value)===query));
+    if (exact.length) return exact;
+    if (Object.hasOwn(aliases,query)) return stations.filter(stop=>stop.id===aliases[query]);
+    // Match complete words only. For example, "Peenya" must not mean "Peenya Industry".
+    return query.length<4 ? [] : stations.filter(stop=>(' '+key(stop.name)+' ').includes(' '+query+' '));
+  }
+
+  function nearestIndex(path,point) {
+    let nearest = 0, minimum = Infinity;
+    path.forEach(([x,y],index)=>{
+      const distance = (x-point[0])**2 + (y-point[1])**2;
+      if (distance<minimum) {minimum=distance;nearest=index;}
+    });
+    return nearest;
+  }
+
+  function verifyRoutes(raw,data) {
+    let rows = raw.split(/\r?\n/).map((text,i)=>({text:text.trim(),row:i+1})).filter(x=>x.text);
+    if (rows.length>1 && rows.every(({text})=>!/[|→,\t]/.test(text))) {
+      rows=[{text:rows.map(x=>x.text).join(' | '),row:rows[0].row}];
+    }
+    const routes = [], errors = [];
+    if (rows.length>8) return {routes,errors:['Use at most eight route rows.']};
+    for (const {text,row} of rows) {
+      const separator = text.includes('|') ? '|' : text.includes('→') ? '→' : text.includes('\t') ? '\t' : ',';
+      const parts = text.split(separator).map(part=>part.trim());
+      const named = data.lines.find(line=>key(parts[0]).replace(/ line$/,'')===key(line.name));
+      if (named) parts.shift();
+      const fail = reason=>errors.push('Row '+row+' · '+reason);
+      if (parts.length<2 || parts.length>45 || parts.some(part=>!part)) {fail('Enter 2–45 stops, separated by |.');continue;}
+      const matches = parts.map(name=>matchStop(name,data.stations));
+      const invalid = matches.findIndex(stops=>stops.length!==1);
+      if (invalid!==-1) {
+        const candidates = matches[invalid];
+        fail(candidates.length ? '“'+parts[invalid]+'” is ambiguous. Use '+candidates.slice(0,4).map(stop=>stop.name).join(' or ')+'.'
+          : 'Station “'+parts[invalid]+'” was not found. Check the name or use a station code.');
+        continue;
+      }
+      const ids = matches.map(([stop])=>stop.id);
+      const candidates = (named ? [named] : data.lines).map(line=>({
+        line,indexes:ids.map(id=>line.stops.findIndex(stop=>stop.id===id)),
+      })).filter(({indexes})=>indexes.every(index=>index>=0));
+      if (!candidates.length) {fail('These stops do not share '+(named ? 'the '+named.name+' Line.' : 'one corridor. Split journeys at interchange stations.'));continue;}
+      const ordered = candidates.filter(({indexes})=>indexes.every((n,i)=>!i||n>indexes[i-1])||indexes.every((n,i)=>!i||n<indexes[i-1]));
+      if (ordered.length!==1) {fail(ordered.length ? 'Choose a corridor by putting its name first.' : 'Put distinct stops in travel order along the corridor.');continue;}
+      const {line,indexes} = ordered[0], first=indexes[0], last=indexes.at(-1);
+      const from = nearestIndex(line.path,line.stops[first].point), to = nearestIndex(line.path,line.stops[last].point);
+      if (from===to) {fail('The route geometry could not be matched.');continue;}
+      const path = line.path.slice(Math.min(from,to),Math.max(from,to)+1);
+      const stops = line.stops.slice(Math.min(first,last),Math.max(first,last)+1);
+      routes.push({name:line.name,path:from<to ? path : path.reverse(),stops:first<last ? stops : stops.reverse(),selected:ids});
+    }
+    return {routes,errors};
+  }
+
+  function drawTrain(ctx,path,color,theme,progress) {
+    const distances = path.slice(1).map(([x,y],i)=>Math.hypot(x-path[i][0],y-path[i][1]));
+    let remaining = distances.reduce((a,b)=>a+b,0)*progress;
+    for (const [i,length] of distances.entries()) {
+      if (remaining>length || !length) {remaining-=length;continue;}
+      const [x,y]=path[i], [nextX,nextY]=path[i+1];
+      const t=remaining/length;
+      ctx.save();
+      ctx.translate(x+(nextX-x)*t,y+(nextY-y)*t);
+      ctx.rotate(Math.atan2(nextY-y,nextX-x));
+      ctx.beginPath();
+      ctx.roundRect(-27,-12,54,24,9);
+      ctx.fillStyle=theme.bg;ctx.fill();
+      ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle=color;
+      for (const windowX of [-18,-6,6,17]) ctx.fillRect(windowX,-5,7,10);
+      ctx.restore();
+      break;
+    }
+  }
+
   function bounds(lines) {
     const points = lines.flatMap(line=>line.path.concat(line.stops.map(stop=>stop.point)));
     const xs = points.map(point=>point[0]), ys = points.map(point=>point[1]);
@@ -37,12 +126,14 @@
     const lookup = options.look==='paper' ? printColors : colors;
     ctx.fillStyle = theme.card;
     ctx.fillRect(map.x,map.y,map.width,map.height);
+    if (options.look==='blueprint') {
     ctx.strokeStyle = theme.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x=map.x+30;x<map.x+map.width;x+=48) {ctx.moveTo(x,map.y);ctx.lineTo(x,map.y+map.height);}
     for (let y=map.y+30;y<map.y+map.height;y+=48) {ctx.moveTo(map.x,y);ctx.lineTo(map.x+map.width,y);}
     ctx.stroke();
+    }
     ctx.lineCap = 'round';
     for (const line of lines) {
       ctx.beginPath();
@@ -54,9 +145,10 @@
       ctx.strokeStyle = lookup[line.name];
       ctx.stroke();
     }
-    const lineNames = new Set(lines.map(line=>line.name));
-    const visible = stations.filter(stop=>stop.lines.some(line=>lineNames.has(line)));
-    const important = stop=>stop.lines.length>1 || stop.terminalFor.some(line=>lineNames.has(line));
+    const visibleIds = new Set(lines.flatMap(line=>line.stops.map(stop=>stop.id)));
+    const markedIds = new Set(lines.flatMap(line=>line.selected || [line.stops[0].id,line.stops.at(-1).id]));
+    const visible = stations.filter(stop=>visibleIds.has(stop.id));
+    const important = stop=>markedIds.has(stop.id) || (!options.custom && stop.lines.length>1);
     for (const stop of visible) {
       const [x,y] = map.point(stop.point);
       ctx.beginPath();
@@ -67,6 +159,7 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    if (options.train) lines.forEach((line,i)=>drawTrain(ctx,line.path.map(map.point),lookup[line.name],theme,options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1)));
     if (options.labels==='off') return [];
     return visible.filter(stop=>options.labels==='all' || important(stop))
       .sort((a,b)=>Number(important(b))-Number(important(a)))
@@ -77,5 +170,5 @@
       });
   }
 
-  self.AviBengaluruMetro = {load,bounds,draw,themes,colors,printColors};
+  self.AviBengaluruMetro = {load,bounds,draw,verifyRoutes,themes,colors,printColors};
 })();
