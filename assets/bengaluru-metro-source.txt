@@ -19,3 +19,14 @@ https://data.opencity.in/dataset/bengaluru-metro-phase-3a-documents
 
 Future corridors show selected approximate anchors connected schematically.
 They do not represent surveyed tracks or complete official station lists.
+
+Bengaluru streets basemap
+© OpenStreetMap contributors, ODbL. Karnataka extract from OpenStreetMap France
+https://download.openstreetmap.fr/extracts/asia/india/karnataka-latest.osm.pbf
+Snapshot 2026-12-03 00:33 UTC. Selected road classes, closed lake/park ways and
+place labels were clipped to greater Bengaluru and simplified for animation.
+The bundled derivative is available at bengaluru-streets.json.gz under ODbL.
+https://www.openstreetmap.org/copyright
+
+The animated trainset is an original illustration inspired by Namma Metro
+rolling stock. The line colours identify routes in the editorial animation.

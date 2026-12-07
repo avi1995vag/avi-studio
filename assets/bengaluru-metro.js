@@ -4,6 +4,7 @@
   const colors = {Blue:'#3996ff',Orange:'#fa9549',Red:'#e85e5f',Concept:'#4bbbbb',Purple:'#ba79f7',Green:'#40c890',Yellow:'#f2bc43',Pink:'#f678a6'};
   const printColors = {Blue:'#165aae',Orange:'#a34c0c',Red:'#b62540',Concept:'#127376',Purple:'#7629ac',Green:'#00744e',Yellow:'#966000',Pink:'#b51858'};
   const themes = {
+    streets:{bg:'#eef1e9',card:'#f6f8f2',ink:'#182934',accent:'#234e52',secondary:'#687d83',soft:'#526571',line:'#c4d1cd'},
     night:{bg:'#10141d',card:'#1a2331',ink:'#f3f5ff',accent:'#a9c0ff',secondary:'#ff967d',soft:'#b5c2d7',line:'#415775'},
     paper:{bg:'#faf5e9',card:'#ede6d8',ink:'#191d25',accent:'#34416e',secondary:'#a93429',soft:'#444958',line:'#a29a8e'},
     blueprint:{bg:'#0a2645',card:'#102f53',ink:'#e9f5ff',accent:'#66d6f5',secondary:'#ffb17b',soft:'#b9d9ed',line:'#32628a'},
@@ -11,7 +12,7 @@
 
   function routeColor(line,look) {
     const color = line.color || line.name.split(' ')[0];
-    return (look==='paper' ? printColors : colors)[color] || colors.Concept;
+    return (look==='paper' || look==='streets' ? printColors : colors)[color] || colors.Concept;
   }
 
   async function load(root='./assets/') {
@@ -144,18 +145,54 @@
     return {index,local:raw-index,overview:transition*transition*(3-2*transition),complete:progress>=playEnd,playEnd,slots};
   }
 
-  function drawTrain(ctx,map,pose,color,theme,size=1) {
+  function smoothPose(path,progress){
+    const pose=sampleTrack(path,progress);
+    const radius=Math.min(.025,.00075/(path.length||1));
+    const before=sampleTrack(path,progress-radius).point,after=sampleTrack(path,progress+radius).point;
+    const weight=Math.min(.24,Math.min(progress,1-progress)/(radius||1)*.24);
+    return {...pose,start:before,end:after,point:pose.point.map((n,i)=>n*(1-2*weight)+(before[i]+after[i])*weight)};
+  }
+
+  function drawTrain(ctx,map,pose,color,theme,size=1,style='real') {
     const [x,y]=map.point(pose.point), [ax,ay]=map.point(pose.start), [bx,by]=map.point(pose.end);
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(Math.atan2(by-ay,bx-ax));
     ctx.scale(size,size);
-    ctx.beginPath();
-    ctx.roundRect(-27,-12,54,24,9);
-    ctx.fillStyle=theme.bg;ctx.fill();
-    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
-    ctx.fillStyle=color;
-    for(const windowX of [-18,-6,6,17])ctx.fillRect(windowX,-5,7,10);
+    if(style==='marker'){
+      ctx.beginPath();
+      ctx.roundRect(-27,-12,54,24,9);
+      ctx.fillStyle=theme.bg;ctx.fill();
+      ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle=color;
+      for(const windowX of [-18,-6,6,17])ctx.fillRect(windowX,-5,7,10);
+    }else{
+      const round=(x,y,w,h,r,fill)=>{
+        ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
+      };
+      round(-66,-11,134,28,11,'#0a162840');
+      round(-63,-8,126,16,7,'#162736');
+      for(const [i,car] of [-62,-20,22].entries()){
+        const radius=i===0?[11,3,3,11]:i===2?[3,11,11,3]:3;
+        round(car,-13,39,26,radius,'#344555');
+        round(car+1,-12,37,24,radius,'#d4dfe5');
+        round(car+2,-10,35,20,radius,'#f4f7f8');
+        ctx.fillStyle='#bac7ce';ctx.fillRect(car+4,-5,30,10);
+        ctx.fillStyle='#eef3f5';ctx.fillRect(car+7,-3,24,4);
+        for(const y of [-11,8]){
+          round(car+4,y,30,3,1,color);
+          for(const offset of [6,13,21,28])round(car+offset,y+1,4,2,1,'#243a4c');
+        }
+        for(const offset of [11,24]){
+          ctx.fillStyle='#8d9ca6';ctx.fillRect(car+offset,-6,4,12);
+          ctx.fillStyle='#dce6eb';ctx.fillRect(car+offset+1,-5,2,10);
+        }
+      }
+      round(50,-9,10,18,4,color);
+      round(54,-6,6,12,3,'#193144');
+      round(58,-7,3,3,1,'#fdf4bb');round(58,4,3,3,1,'#fdf4bb');
+      round(-61,-7,3,3,1,'#ef6c66');round(-61,4,3,3,1,'#ef6c66');
+    }
     ctx.restore();
   }
 
@@ -227,9 +264,17 @@
     const important = stop=>markedIds.has(stop.id) || (!options.custom && (stop.lines?.length || 0)>1);
     for (const stop of visible) {
       const [x,y] = map.point(stop.point);
+      const highlighted=options.highlights?.get(stop.id);
+      if(highlighted){
+        const u=options.unit || 1;
+        ctx.beginPath();ctx.arc(x,y,19*u,0,Math.PI*2);
+        ctx.fillStyle=highlighted+'30';ctx.fill();
+        ctx.beginPath();ctx.arc(x,y,12*u,0,Math.PI*2);
+        ctx.strokeStyle=highlighted;ctx.lineWidth=3*u;ctx.stroke();
+      }
       ctx.beginPath();
       ctx.arc(x,y,(important(stop) ? 8 : 3.8)*(options.unit || 1),0,Math.PI*2);
-      ctx.fillStyle = theme.ink;
+      ctx.fillStyle = highlighted || theme.ink;
       ctx.fill();
       ctx.strokeStyle = theme.bg;
       ctx.lineWidth = 2;
@@ -238,17 +283,16 @@
     if (options.train) lines.filter(line=>!line.status || line.status==='open' || line.status==='concept').forEach((line,i)=>{
       if(options.trains ? !options.trains.has(line):options.animated && !options.animated.has(line))return;
       const pose=options.poses?.get(line) || sampleTrack(track(line.path),options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1));
-      drawTrain(ctx,map,pose,routeColor(line,options.look),theme,options.unit || 1);
+      drawTrain(ctx,map,options.vehiclePoses?.get(line)||pose,routeColor(line,options.look),theme,(options.unit || 1)*(options.trainScale || 1),options.trainStyle);
     });
-    if (options.labels==='off') return [];
-    return visible.filter(stop=>options.labels==='all' || important(stop))
-      .sort((a,b)=>Number(important(b))-Number(important(a)))
+    return visible.filter(stop=>options.highlights?.has(stop.id) || options.labels==='all' || (options.labels!=='off' && important(stop)))
+      .sort((a,b)=>Number(options.highlights?.has(b.id)||false)-Number(options.highlights?.has(a.id)||false) || Number(important(b))-Number(important(a)))
       .map(stop=>{
         const [x,y] = map.point(stop.point);
         const label = options.language==='kn' && stop.kannada ? stop.kannada : stop.name;
-        return {id:stop.id,label,x,y:y-15};
+        return {id:stop.id,label,x,y:y-15,color:options.highlights?.get(stop.id)};
       });
   }
 
-  self.AviBengaluruMetro = {load,bounds,draw,track,sampleTrack,locateOnTrack,playback,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
+  self.AviBengaluruMetro = {load,bounds,draw,track,sampleTrack,smoothPose,locateOnTrack,playback,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
 })();

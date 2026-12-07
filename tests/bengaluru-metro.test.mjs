@@ -93,3 +93,23 @@ test('a station aligns continuously to the nearest point of the route',()=>{
   assert.ok(Math.abs(candidate.point[1]-12.9)<.00001);
   assert.ok(Math.abs(candidate.distance-.002)<.00001);
 });
+
+test('smooth train poses keep endpoints and derive heading across a turn',()=>{
+  const track=metro.track([[77.5,12.9],[77.501,12.9],[77.501,12.901]]);
+  const bend=track.cumulative[1]/track.length;
+  const pose=metro.smoothPose(track,bend);
+  assert.ok(pose.start[0]<77.501);
+  assert.ok(pose.end[1]>12.9);
+  assert.deepEqual(Array.from(metro.smoothPose(track,0).point),[77.5,12.9]);
+  assert.deepEqual(Array.from(metro.smoothPose(track,1).point),[77.501,12.901]);
+});
+
+test('manual station highlights remain visible with ordinary station labels hidden',()=>{
+  const ctx=new Proxy({}, {get:(target,k)=>target[k]||(()=>{})});
+  const line=data.lines[0], stop=line.stops[1];
+  const labels=metro.draw(ctx,{x:0,y:0,width:500,height:500,point:point=>point},metro.themes.streets,
+    [line],line.stops,{look:'streets',labels:'off',highlights:new Map([[stop.id,'#7629ac']])});
+  assert.equal(labels.length,1);
+  assert.equal(labels[0].id,stop.id);
+  assert.equal(labels[0].color,'#7629ac');
+});

@@ -116,7 +116,7 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
 ::-webkit-scrollbar-thumb{background:#2b405c;border-radius:6px}
 ::-webkit-scrollbar-track{background:#070e19}
 </style>
-<link rel="stylesheet" href="../suite-brand.css?v=3"><link rel="stylesheet" href="metro-mode.css?v=4"><script src="../suite-embed.js?v=1"></script></head>
+<link rel="stylesheet" href="../suite-brand.css?v=3"><link rel="stylesheet" href="metro-mode.css?v=5"><script src="../suite-embed.js?v=1"></script></head>
 <body data-avi-app="india-motion"><nav class="avi-suite" aria-label="AvI Studio tools"><a class="avi-suite-brand" href="../../../index.html" aria-label="AvI Studio home"><span class="avi-suite-mark" aria-hidden="true">A</span><strong>AvI Studio</strong></a><span class="avi-suite-product">India Motion <small>V28</small></span><div class="avi-suite-links"><a href="../../../index.html">Home</a><a href="../../../studio.html">Design workspace</a><a href="../infographic-studio/">Infographics</a><a href="../motion-studio/">Motion</a><a href="../india-motion/" aria-current="page">India Motion</a><a href="../ai-workspace/">AI workspace</a></div></nav>
 <div class="app">
 
@@ -151,6 +151,7 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
   <section id="metroPanel" aria-label="Bengaluru Metro controls" hidden>
     <div class="metro-history"><button id="metroUndo" type="button" disabled>↶ Undo</button><button id="metroRedo" type="button" disabled>↷ Redo</button></div>
     <label>Camera <select id="metroCamera"><option value="route">Full route</option><option value="follow">Follow selected trains</option></select></label>
+    <label>Follow zoom <select id="metroFollowZoom"><option value="4.8">Wide</option><option value="7">Close</option><option value="10" selected>Extra close</option></select></label>
     <div class="metro-row">
       <label>Angle <select id="metroTilt"><option value="0">Top down</option><option value="30">30° tilt</option><option value="50">50° tilt</option></select></label>
       <label>Animation <select id="metroAnimation"><option value="continuous">Continuous</option><option value="stops">Pause at stops</option><option value="reveal">Draw the route</option></select></label>
@@ -170,10 +171,13 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
       <button id="metroResetStops" type="button">Restore route stops</button>
     </details>
     <details><summary>Map appearance</summary>
-      <label>Look <select id="metroLook"><option value="paper">Clean atlas</option><option value="night">Night</option><option value="blueprint">Blueprint</option></select></label>
+      <label>Look <select id="metroLook"><option value="paper">Clean atlas</option><option value="streets">Bengaluru streets (real map)</option><option value="night">Night</option><option value="blueprint">Blueprint</option></select></label>
       <label>Labels <select id="metroLabels"><option value="key">Key stations</option><option value="all">All that fit</option><option value="off">None</option></select></label>
       <label>Language <select id="metroLanguage"><option value="en">English</option><option value="kn">Kannada where available</option></select></label>
       <label class="metro-check"><input id="metroTrain" type="checkbox" checked> Show trains</label>
+      <label>Train style <select id="metroTrainStyle"><option value="real">Namma Metro trainset</option><option value="marker">Simple marker</option></select></label>
+      <label class="metro-check"><input id="metroHighlightArrival" type="checkbox" checked> Highlight approaching stations</label>
+      <p id="metroStreetStatus" role="status"></p>
     </details>
     <details><summary>Select corridors</summary>
       <div class="metro-row"><button id="metroOperating" type="button">Operating only</button><button id="metroAll" type="button">All corridors</button></div>
@@ -571,8 +575,9 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
 </div>
 
 <script src="../../place-import.js?v=1"></script>
-<script src="../../bengaluru-metro.js?v=7"></script>
-<script src="metro-mode.js?v=6"></script>
+<script src="../../bengaluru-metro.js?v=8"></script>
+<script src="metro-streets.js?v=1"></script>
+<script src="metro-mode.js?v=7"></script>
 <script>
 (()=>{
 'use strict';
@@ -3198,7 +3203,15 @@ $('resolution').onchange = resize;
 const mp4Mimes = ['video/mp4;codecs=avc1.64002a','video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4;codecs=h264','video/mp4'];
 const supportedMp4Mime = window.MediaRecorder ? mp4Mimes.find(m => MediaRecorder.isTypeSupported(m)) : null;
 
-function startVideoRecording(preferMp4=true){
+let waitingForMetroMap=false;
+async function startVideoRecording(preferMp4=true){
+  if(waitingForMetroMap)return;
+  if(window.AviIndiaMetro.active && !S.recording){
+    waitingForMetroMap=true;
+    try {await window.AviIndiaMetro.prepareExport();}
+    catch(error){status(error.message);return;}
+    finally {waitingForMetroMap=false;}
+  }
   if(S.recording){ finishRecording(); return; }
   if(!canvas.captureStream || !window.MediaRecorder) return status('Use Chrome or Edge for video recording.');
   let mime = preferMp4 && supportedMp4Mime

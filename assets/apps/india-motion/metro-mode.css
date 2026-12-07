@@ -44,3 +44,6 @@
 #metroStationList button:first-child {overflow-wrap:anywhere;}
 #metroAddStopName {width:auto;flex:1 1 120px;min-width:0;}
 #metroAnimatedRoutes .metro-order:not(:empty) {margin-left:auto;min-width:1.5em;text-align:center;border-radius:4px;background:#294467;color:#eef6ff;}
+#metroStationList li {grid-template-columns:minmax(0,1fr) auto auto auto;}
+#metroStationList button[aria-pressed="true"] {background:#ffe8a6;color:#6e4107;border-color:#e0ac42;}
+#metroStreetStatus:not(:empty) {font-size:12px;color:#9fd3ff;}

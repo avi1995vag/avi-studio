@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const get=id=>document.getElementById(id);
-  const engine=window.AviBengaluruMetro, importer=window.AviPlaceImport;
+  const engine=window.AviBengaluruMetro, importer=window.AviPlaceImport, streets=window.AviMetroStreets;
   const animatedList=get('metroAnimatedRoutes');
   const panel=get('metroPanel'), list=get('metroCorridors'), input=get('metroStops'), info=get('metroInfo');
   const storeKey='avi_india_motion_metro_v1';
@@ -10,7 +10,7 @@
   const region=([lon,lat])=>lon>=77.27 && lon<=78.08 && lat>=12.62 && lat<=13.40;
   const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 
-  const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType','metroSequence','metroVideoStops','metroSeconds'];
+  const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType','metroSequence','metroVideoStops','metroSeconds','metroFollowZoom','metroTrainStyle','metroHighlightArrival'];
   const past=[],future=[], trackCache=new WeakMap();
   let baseline, seek=()=>{}, animated=null, edits={};
   const routeKey=line=>JSON.stringify([line.name,line.path[0],line.path.at(-1),line.path.length]);
@@ -21,6 +21,15 @@
   const seconds=()=>Math.min(90,Math.max(6,Number(get('metroSeconds').value)||12));
   const total=()=>seconds()*(sequential()?Math.max(1,selectedRoutes().length):1)+2;
   const stageBackground=()=>document.body.style.setProperty('--metro-stage-bg',engine.themes[get('metroLook').value].bg);
+  function prepareStreets(){
+    if(get('metroLook').value!=='streets')return Promise.resolve();
+    const status=get('metroStreetStatus');
+    if(!streets.ready)status.textContent='Loading Bengaluru streets…';
+    return streets.load().then(()=>{status.textContent='';}).catch(error=>{
+      status.textContent='The street map could not load. The route preview remains available.';
+      throw error;
+    });
+  }
   const currentLines=()=>routes.length?routes:allLines.filter(line=>selection.includes(line.name));
   const currentTrack=line=>{
     const layer=editsFor(line), key=routeKey(line);
@@ -86,7 +95,12 @@
         li.replaceChildren(field,save);field.focus();field.select();
       };
       remove.onclick=()=>updateStops(line,{removed:[...editsFor(line).removed,stop.id]});
-      li.append(button,rename,remove);return li;
+      const star=document.createElement('button');star.type='button';star.textContent='★';
+      const highlights=editsFor(line).highlights || [];
+      const marked=highlights.includes(stop.id);
+      star.setAttribute('aria-label','Highlight '+stopName(stop));star.setAttribute('aria-pressed',String(marked));
+      star.onclick=()=>updateStops(line,{highlights:marked?highlights.filter(id=>id!==stop.id):[...highlights,stop.id]});
+      li.append(button,star,rename,remove);return li;
     }));
   }
   get('metroAddStop').onclick=async()=>{
@@ -157,11 +171,11 @@
       else if(i!==index)el.value=value;
     });
     refreshRoutes(Number(baseline.fields[index])||0);
-    stageBackground();report('');remember();buttons();
+    stageBackground();void prepareStreets().catch(()=>{});report('');remember();buttons();
   }
 
   function remember(){
-    try {localStorage.setItem(storeKey,JSON.stringify({selection,edits,sequence:get('metroSequence').value,videoStops:get('metroVideoStops').checked,seconds:seconds(),routeText:appliedText,routeType:appliedType,animated,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
+    try {localStorage.setItem(storeKey,JSON.stringify({selection,edits,sequence:get('metroSequence').value,videoStops:get('metroVideoStops').checked,seconds:seconds(),routeText:appliedText,routeType:appliedType,animated,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value,followZoom:get('metroFollowZoom').value,trainStyle:get('metroTrainStyle').value,highlightArrival:get('metroHighlightArrival').checked}));} catch {}
   }
   function restore(){
     try {return JSON.parse(localStorage.getItem(storeKey)) || {};} catch {return {};}
@@ -191,7 +205,10 @@
     get('metroSeconds').value=String(Number(saved.seconds)||12);
     const previous=Array.isArray(saved.selection)?saved.selection.filter(name=>allLines.some(line=>line.name===name)):[];
     selection=previous.length?previous:data.lines.map(line=>line.name);
-    if(['paper','night','blueprint'].includes(saved.look))get('metroLook').value=saved.look;
+    if(['paper','night','blueprint','streets'].includes(saved.look))get('metroLook').value=saved.look;
+    if(['4.8','7','10'].includes(saved.followZoom))get('metroFollowZoom').value=saved.followZoom;
+    get('metroTrainStyle').value=saved.trainStyle==='marker'?'marker':'real';
+    get('metroHighlightArrival').checked=saved.highlightArrival!==false;
     get('metroLanguage').value=saved.language==='kn'?'kn':'en';
     const from=get('metroFrom'),to=get('metroTo');
     const options=[...data.stations].sort((a,b)=>a.name.localeCompare(b.name));
@@ -215,7 +232,7 @@
     }
     if(input.value.trim()) await build();
     animated=Array.isArray(saved.animated)?saved.animated.filter(Number.isInteger):null;
-    refreshRoutes();stageBackground();baseline=snapshot();buttons();
+    refreshRoutes();stageBackground();void prepareStreets().catch(()=>{});baseline=snapshot();buttons();
   }
 
   async function open(){
@@ -360,14 +377,24 @@
       const focus=selected[plan.index];
       const visibleTrains=sequential()?(focus?[focus]:[]):selected;
       const trains=new Set(plan.overview>=1?[]:visibleTrains);
+      const vehiclePoses=new Map(), phases=new Map();
       const poses=new Map(lines.map(line=>{
         const i=selected.indexOf(line);
         const phase=sequential()?(i<0||i<plan.index?1:i===plan.index?plan.local:0):plan.local;
         const record=currentTrack(line);
-        return [line,engine.sampleTrack(record.track,timedProgress(record,phase))];
+        const fraction=timedProgress(record,phase);
+        phases.set(line,fraction);
+        vehiclePoses.set(line,engine.smoothPose(record.track,fraction));
+        return [line,engine.sampleTrack(record.track,fraction)];
       }));
       const routeCenter=[(west+east)/2,(south+north)/2];
-      const centers=visibleTrains.map(line=>poses.get(line).point);
+      const centers=visibleTrains.map(line=>{
+        const track=currentTrack(line).track, fraction=phases.get(line);
+        const span=Math.min(.045,.0018/(track.length||1));
+        const before=engine.sampleTrack(track,fraction-span).point,after=engine.sampleTrack(track,fraction+span).point;
+        const edge=Math.min(1,fraction/span,(1-fraction)/span);
+        return vehiclePoses.get(line).point.map((value,i)=>value*(1-.56*edge)+(before[i]+after[i])*.28*edge);
+      });
       const xs=centers.map(([lon])=>lon),ys=centers.map(([,lat])=>lat);
       const spanX=Math.max(...xs)-Math.min(...xs),spanY=Math.max(...ys)-Math.min(...ys);
       const follow=get('metroCamera').value==='follow' && visibleTrains.length>0;
@@ -381,7 +408,7 @@
       const rail=showList?Math.min(W*.36,350*u):0, mapWidth=W-rail;
       const width=Math.max(1,mapWidth-66*u),height=Math.max(1,H-58*u);
       const fitted=Math.min(width/((east-west)*aspect),height/((north-south)*pitch));
-      const close=follow?Math.min(fitted*4.8*Math.max(1,zoom),width/((spanX+.016)*aspect),height/((spanY+.016)*pitch)):fitted;
+      const close=follow?Math.min(fitted*Number(get('metroFollowZoom').value)*Math.max(1,zoom),width/((spanX+.007)*aspect),height/((spanY+.007)*pitch)):fitted;
       const scale=follow?fitted+(Math.max(fitted,close)-fitted)*blend:fitted*(1+(Math.max(.85,zoom)-1)*(1-plan.overview));
       const map={x:0,y:0,width:mapWidth,height:H,point:([lon,lat])=>[mapWidth/2+(lon-center[0])*scale*aspect,H/2-10*u+(center[1]-lat)*scale*pitch]};
       const stopGroups=new Map(lines.map(line=>[line,currentTrack(line).stations]));
@@ -389,20 +416,38 @@
       const stations=[...new Map(order.flatMap(line=>stopGroups.get(line)).map(stop=>[stop.id,stop])).values()];
       const renderingReveal=get('metroAnimation').value==='reveal'&&!plan.complete;
       ctx.save();ctx.beginPath();ctx.rect(0,0,mapWidth,H);ctx.clip();
+      if(look==='streets'){
+        const x=mapWidth/2/(scale*aspect),halfH=H/2/(scale*pitch),offset=10*u/(scale*pitch);
+        streets.draw(ctx,map,[center[0]-x,center[1]-halfH-offset,center[0]+x,center[1]+halfH-offset],scale,u,get('metroLanguage').value);
+      }
+      const highlights=new Map(), arrivals=new Set();
+      for(const line of order){
+        const color=engine.routeColor(line,look);
+        for(const id of editsFor(line).highlights || [])highlights.set(id,color);
+        if(!trains.has(line) || !get('metroHighlightArrival').checked)continue;
+        const record=currentTrack(line),position=phases.get(line);
+        const nearest=record.stops.reduce((best,at,i)=>Math.abs(at-position)<best.distance?{index:i,distance:Math.abs(at-position)}:best,{index:-1,distance:Infinity});
+        if(nearest.distance<=Math.min(.028,.0015/(record.track.length||1))){
+          const id=record.stations[nearest.index]?.id;
+          if(id){highlights.set(id,color);arrivals.add(id);}
+        }
+      }
       const labels=engine.draw(ctx,map,theme,lines,stations,{look,train:get('metroTrain').checked,progress,
         language:get('metroLanguage').value,labels:get('metroLabels').value,custom:routes.length>0,
-        fullCanvas:true,unit:u,poses,reveal:renderingReveal,animated:new Set(selected),trains,stopGroups});
+        fullCanvas:true,unit:u,poses,vehiclePoses,highlights,trainStyle:get('metroTrainStyle').value,trainScale:.67+blend*.48,reveal:renderingReveal,animated:new Set(selected),trains,stopGroups});
       const placed=[];
       for(const item of labels){
         const size=19*u;
         ctx.font='700 '+size+'px "Anek Kannada", system-ui, sans-serif';
         const width=Math.min(240*u,ctx.measureText(item.label).width)+12*u;
-        for(const offset of [[8,-14],[-width-8,-14],[8,14],[-width-8,14]]){
+        const offsets=item.color?[[12,-41],[-width-12,-41],[12,30],[-width-12,30]]:
+          [[8,-14],[-width-8,-14],[8,14],[-width-8,14]];
+        for(const offset of offsets){
           const left=item.x+offset[0],top=item.y+15+offset[1]*u;
           if(left<10*u || left+width>mapWidth-10*u || top<8*u || top+24*u>H-36*u ||
             placed.some(box=>left<box.x+box.w+4*u&&left+width+4*u>box.x&&top<box.y+26*u&&top+26*u>box.y))continue;
-          ctx.fillStyle=theme.bg;ctx.fillRect(left,top,width,24*u);
-          label(item.label,left+6*u,top+12*u,19,theme.ink,width-12*u);
+          ctx.fillStyle=item.color || theme.bg;ctx.fillRect(left,top,width,24*u);
+          label(item.label,left+6*u,top+12*u,19,item.color?'#ffffff':theme.ink,width-12*u);
           placed.push({x:left,y:top,w:width});break;
         }
       }
@@ -427,7 +472,12 @@
           label((get('metroLanguage').value==='kn'?'ನಿಲ್ದಾಣಗಳು':'Stations')+' · '+(page.offset+1)+'–'+(page.offset+page.names.length)+' / '+page.total,x,94*u,16,theme.soft,available);
           page.names.forEach((stop,i)=>{
             const y=(133+i*40)*u;
-            label(String(page.offset+i+1).padStart(2,'0'),x,y,15,theme.soft,28*u);
+            const color=highlights.get(stop.id);
+            if(color){
+              ctx.fillStyle=color+'20';ctx.fillRect(x-6*u,y-15*u,available+12*u,30*u);
+              ctx.fillStyle=color;ctx.fillRect(x-6*u,y-15*u,3*u,30*u);
+            }
+            label(arrivals.has(stop.id)?'●':String(page.offset+i+1).padStart(2,'0'),x,y,15,color||theme.soft,28*u);
             label(stopName(stop),x+35*u,y,19,theme.ink,available-35*u);
           });
         }
@@ -472,7 +522,9 @@
   });
   for(const id of fields)get(id).addEventListener('change',()=>{
     if(id==='metroTrainRoute'||id==='metroLanguage')refreshStops();
-    showSequenceOrder();stageBackground();remember();record();
+    showSequenceOrder();stageBackground();
+    if(id==='metroLook')void prepareStreets().catch(()=>{});
+    remember();record();
   });
   get('metroUndo').onclick=()=>step(past,future);
   get('metroRedo').onclick=()=>step(future,past);
@@ -486,7 +538,7 @@
     event.preventDefault();
     if(redo)step(future,past);else step(past,future);
   });
-  window.AviIndiaMetro={open,close,draw,duration:total,async importText(source,signal){
+  window.AviIndiaMetro={open,close,draw,duration:total,prepareExport:prepareStreets,async importText(source,signal){
     await open();
     if(signal?.aborted)return;
     input.closest('details').open=true;
