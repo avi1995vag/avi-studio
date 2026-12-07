@@ -19,14 +19,16 @@
 
   function syncLayerControls() {
     const selected = layer.value;
-    const options = [['title','Headline'],['body','Body text'],['photo','Main photo']];
+    const options = posterSlide?.layout==='freeform' ? [['title','Headline'],['body','Body text'],['photo','Main photo']] : [];
     extras().forEach((_,i)=>options.push(['image:'+i,'Image '+(i+1)]));
     if (posterSlide?.posterDate) options.push(['date','Calendar date']);
     layer.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
-    layer.value = options.some(([key])=>key===selected) ? selected : 'title';
+    layer.value = options.some(([key])=>key===selected) ? selected : options[0]?.[0] || '';
     const image = extras()[extraIndex(layer.value)];
     const calendar = layer.value==='date' && posterSlide?.posterDate;
     layerSize.disabled = removeLayer.disabled = !image && !calendar;
+    layer.disabled = !options.length;
+    document.querySelectorAll('[data-poster-move]').forEach(button=>{button.disabled=!options.length;});
     layerSize.value = image?.size || calendar?.size || 100;
     dateInput.value = posterSlide?.posterDate?.value || '';
   }
@@ -56,12 +58,13 @@
   let areas = [];
   let drag = null;
   let pendingDrop = 0;
-  let lastFrame = null;
+  let lastFrame = null, lastLayout = null;
 
   function draw(ctx,frame,theme,image,titleFont) {
     const at = key=>layerPosition(frame,key);
     const boxes = [];
-    if (image) {
+    const freeform = frame.layout==='freeform';
+    if (freeform && image) {
       const width = image.naturalWidth || image.width;
       const height = image.naturalHeight || image.height;
       const {x,y} = at('photo');
@@ -80,7 +83,7 @@
       ctx.drawImage(extra,x,y,w,h);
       boxes.push({key:'image:'+index,x,y,w,h});
     }
-    for (const [key,height,size,weight,color] of [
+    if (freeform) for (const [key,height,size,weight,color] of [
       ['title',267,84,800,frame.titleColor || theme.text],
       ['body',272,44,500,frame.bodyColor || theme.sub],
     ]) {
@@ -98,7 +101,8 @@
     }
     if (frame===posterSlide) {
       areas = boxes;
-      if (lastFrame!==frame) {lastFrame=frame;syncLayerControls();}
+      if (lastFrame!==frame || lastLayout!==frame.layout) {lastFrame=frame;lastLayout=frame.layout;syncLayerControls();}
+      canvas.dataset.layers=String(boxes.length>0);
     }
   }
 
@@ -106,9 +110,13 @@
     drawSlideOnCanvas(canvas,posterSlide,0,get('posterLang').value);
   }
 
+  function ensurePoster() {
+    if (!posterSlide) commitPoster({title:'',body:''},getPosterSettings(),null);
+  }
+
   function useFreeform() {
-    if (!posterSlide) commitPoster({title:'',body:''},{...getPosterSettings(),layout:'freeform'},null);
-    else if (posterSlide.layout!=='freeform') switchPosterLayout('freeform');
+    ensurePoster();
+    if (posterSlide.layout!=='freeform') switchPosterLayout('freeform');
   }
 
   function point(event) {
@@ -132,7 +140,7 @@
     hint.textContent = 'Freeform layout active. Drag a visible layer, or select it and use the arrow buttons.';
   });
   document.querySelectorAll('[data-poster-move]').forEach(button=>button.addEventListener('click',()=>{
-    useFreeform();
+    if (!posterSlide || !layer.value) return;
     const key = layer.value;
     const {x,y} = layerPosition(posterSlide,key);
     const [dx,dy] = {left:[-16,0],up:[0,-16],down:[0,16],right:[16,0]}[button.dataset.posterMove];
@@ -141,7 +149,7 @@
   }));
 
   canvas.addEventListener('pointerdown',event=>{
-    if (event.button!==0 || drag || posterSlide?.layout!=='freeform') return;
+    if (event.button!==0 || drag || !posterSlide) return;
     const start = point(event);
     const hit = [...areas].reverse().find(({x,y,w,h})=>start.x>=x && start.x<=x+w && start.y>=y && start.y<=y+h);
     if (!hit) return;
@@ -182,10 +190,11 @@
     }
     const text = event.dataTransfer.getData('text/plain').trim();
     if (!text) return;
-    useFreeform();
+    const drop=point(event);
     const key = layer.value==='body' ? 'body' : 'title';
+    ensurePoster();
     posterSlide[key] = text.slice(0,4000);
-    place(key,drop.x,drop.y);
+    if (posterSlide.layout==='freeform') place(key,drop.x,drop.y);
     openPosterEditor();
     redraw();
     hint.textContent = key==='title' ? 'Headline placed.' : 'Body text placed.';
@@ -203,7 +212,7 @@
     if (attempt!==pendingDrop || original!==posterSlide) return;
     const ready=decoded.filter(Boolean);
     if (!ready.length) {hint.textContent='Choose JPEG, PNG, or WebP images under 15 MB.';return;}
-    useFreeform();
+    ensurePoster();
     posterSlide.posterImages ??= [];
     ready.forEach((image,i)=>{
       const index=extras().length;
@@ -233,7 +242,7 @@
       dateInput.focus();
       return;
     }
-    useFreeform();
+    ensurePoster();
     posterSlide.posterDate={value,size:posterSlide.posterDate?.size || 100};
     syncLayerControls();
     layer.value='date';
@@ -262,5 +271,6 @@
     }));
   }
 
-  window.AviPosterPlacement = {draw,loadImages};
+  window.AviPosterPlacement = {draw,loadImages,syncLayerControls};
+  syncLayerControls();
 })();

@@ -116,7 +116,7 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
 ::-webkit-scrollbar-thumb{background:#2b405c;border-radius:6px}
 ::-webkit-scrollbar-track{background:#070e19}
 </style>
-<link rel="stylesheet" href="../suite-brand.css?v=3"><script src="../suite-embed.js?v=1"></script></head>
+<link rel="stylesheet" href="../suite-brand.css?v=3"><link rel="stylesheet" href="metro-mode.css?v=1"><script src="../suite-embed.js?v=1"></script></head>
 <body data-avi-app="india-motion"><nav class="avi-suite" aria-label="AvI Studio tools"><a class="avi-suite-brand" href="../../../index.html" aria-label="AvI Studio home"><span class="avi-suite-mark" aria-hidden="true">A</span><strong>AvI Studio</strong></a><span class="avi-suite-product">India Motion <small>V28</small></span><div class="avi-suite-links"><a href="../../../index.html">Home</a><a href="../../../studio.html">Design workspace</a><a href="../infographic-studio/">Infographics</a><a href="../motion-studio/">Motion</a><a href="../india-motion/" aria-current="page">India Motion</a><a href="../ai-workspace/">AI workspace</a></div></nav>
 <div class="app">
 
@@ -139,6 +139,7 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
     </div>
   </div>
   <div class="headerRight">
+    <button class="primary" id="metroMode" type="button" aria-pressed="false">Bengaluru Metro</button>
     <button id="btnToggle3dTilt" type="button">📐 3D Tilt: 26°</button>
     <button id="btnSoundToggle" type="button">🔊 SFX</button>
     <button class="primary" id="quickMp4Btn" type="button">🎬 Export MP4</button>
@@ -147,6 +148,35 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
 
 <!-- LEFT SIDEBAR: 3 EASY MODE TABS -->
 <aside class="side">
+  <section id="metroPanel" aria-label="Bengaluru Metro controls" hidden>
+    <h2>Bengaluru Metro</h2>
+    <label>Map title <input id="metroTitle" value="Namma Metro" maxlength="75"></label>
+    <div class="metro-row">
+      <label>Look <select id="metroLook"><option value="paper">Clean atlas</option><option value="night">Night</option><option value="blueprint">Blueprint</option></select></label>
+      <label>Labels <select id="metroLabels"><option value="key">Key stations</option><option value="all">All that fit</option><option value="off">None</option></select></label>
+      <label>Language <select id="metroLanguage"><option value="en">English</option><option value="kn">Kannada where available</option></select></label>
+    </div>
+    <label class="metro-check"><input id="metroTrain" type="checkbox" checked> Animate trains on operating tracks</label>
+    <fieldset><legend>Select corridors</legend>
+      <div class="metro-row"><button id="metroOperating" type="button">Operating only</button><button id="metroAll" type="button">All corridors</button></div>
+      <div id="metroCorridors"></div>
+    </fieldset>
+    <fieldset><legend>Find an operating journey</legend>
+      <label>From <select id="metroFrom"></select></label>
+      <label>To <select id="metroTo"></select></label>
+      <label>Preference <select id="metroJourneyOrder"><option value="stops">Fewer stops</option><option value="transfers">Fewer transfers</option></select></label>
+      <button id="metroJourney" type="button">Find route and transfers</button>
+    </fieldset>
+    <fieldset><legend>Paste routes or build a concept</legend>
+      <label>Route type <select id="metroRouteType"><option value="operating">Match operating tracks</option><option value="concept">New alignment from place names</option></select></label>
+      <label for="metroStops">One route per row. Use | between places.</label>
+      <textarea id="metroStops" rows="5" maxlength="12000" placeholder="Purple | Whitefield | Majestic&#10;Concept | Whitefield | Sarjapur | Electronic City"></textarea>
+      <p>New alignments resolve Bengaluru place names. Use one place per line, or enter Place @ latitude, longitude if a name is ambiguous.</p>
+      <div class="metro-row"><button id="metroFit" type="button">Verify and fit</button><button id="metroExample" type="button">Example</button></div>
+    </fieldset>
+    <p id="metroInfo" role="status"></p>
+    <p>Future and concept corridors use approximate paths. <a href="../../bengaluru-metro-source.txt" target="_blank" rel="noopener">Data and sources</a></p>
+  </section>
   <div class="mainTabs">
     <button class="tabBtn active" data-panel="highlights" type="button">✦ 1. Highlight</button>
     <button class="tabBtn" data-panel="journey" type="button">🚆 2. Route</button>
@@ -522,6 +552,8 @@ label{display:block;color:#b2c5dc;font-size:11px;font-weight:700;margin-bottom:4
 
 </div>
 
+<script src="../../bengaluru-metro.js?v=4"></script>
+<script src="metro-mode.js?v=3"></script>
 <script>
 (()=>{
 'use strict';
@@ -1519,6 +1551,7 @@ $('customVehicleUpload').onchange = e => {
 // --- Smooth, Slow & Standard Motion Timing ---
 function totalSecs(){
   const base = clamp(num('duration') || 12, 4, 240);
+  if (window.AviIndiaMetro?.active) return base;
   const hold = S.routeActive ? clamp(num('hold') || 0.8, 0, 6) * Math.max(0, S.stops.length - 2) : 0;
   return base + hold;
 }
@@ -3031,6 +3064,11 @@ function draw(){
   const L = layout();
   const total = totalSecs();
   const sec = clamp(S.seconds, 0, total);
+  if (window.AviIndiaMetro?.active) {
+    window.AviIndiaMetro.draw(ctx,L.W,L.H,sec/total);
+    updateTimeline(sec,total);
+    return;
+  }
   const targetCam = computeTargetCamera(L, sec, total);
 
   if(!smoothCam.initialized){
@@ -3055,6 +3093,10 @@ function draw(){
   drawActiveRoute(cam, L);
   drawShockwaves(cam, L);
 
+  updateTimeline(sec,total);
+}
+
+function updateTimeline(sec,total){
   $('seek').value = Math.round((sec / total) * 1000);
   const fm = x => String(Math.floor(x/60)).padStart(2,'0') + ':' + String(Math.floor(x%60)).padStart(2,'0');
   $('clock').textContent = `${fm(sec)} / ${fm(total)}`;
@@ -3230,6 +3272,13 @@ $('projectFile').onchange = async e => {
   e.target.value = '';
 };
 
+$('metroMode').onclick = () => {
+  if (window.AviIndiaMetro.active) window.AviIndiaMetro.close();
+  else { window.AviIndiaMetro.open(); restartAnimation(); }
+  draw();
+};
+document.querySelectorAll('.lvlBtn').forEach(button=>button.addEventListener('click',()=>window.AviIndiaMetro.close(),true));
+
 // --- Initialize Clean Studio ---
 initSelectors();
 setMapScope('state', 'Karnataka', 'Vijayanagara');
@@ -3237,6 +3286,7 @@ renderStopsUI();
 rebuildRoute();
 renderHighlightCards();
 resize();
+if (new URLSearchParams(location.search).get('metro')==='1') $('metroMode').click();
 raf = requestAnimationFrame(loop);
 })();
 </script>

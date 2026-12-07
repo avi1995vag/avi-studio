@@ -16,7 +16,7 @@
     if(active())captions[selected]=field.value;else draftCaptions[draftKind]=field.value;
     selected=id;prepared=[];wasActive=true;switchMode('studio');field.value=captions[id]||'';
     if(!frames.has(id)){
-      const child=document.createElement('iframe');child.title=studios[id]+' editor';child.src='./assets/apps/'+id+'/?embedded=1&shell='+encodeURIComponent(revision);child.allow='fullscreen; clipboard-write';child.addEventListener('load',()=>{status.textContent='';sync();});panel.append(child);frames.set(id,child);
+      const child=document.createElement('iframe');child.title=studios[id]+' editor';child.src='./assets/apps/'+id+'/?embedded=1&shell='+encodeURIComponent(revision)+(id==='india-motion' && new URLSearchParams(location.search).get('metro')==='1' ? '&metro=1' : '');child.allow='fullscreen; clipboard-write';child.addEventListener('load',()=>{status.textContent='';sync();});panel.append(child);frames.set(id,child);
     }
     for(const [key,child] of frames)child.hidden=key!==id;
     document.getElementById('topWorkspace').textContent=studios[id];
@@ -90,7 +90,15 @@
     }sync();
   }).observe(document.querySelector('.dashboard'),{attributes:true,attributeFilter:['data-workspace']});
   async function start(){
-    const requested=new URLSearchParams(location.search).get('studio');
+    const url=new URL(location.href);
+    if(url.searchParams.get('map')==='bengaluru'){
+      url.searchParams.delete('map');
+      url.searchParams.delete('panel');
+      url.searchParams.set('metro','1');
+      url.searchParams.set('studio','india-motion');
+      history.replaceState(null,'',url);
+    }
+    const requested=url.searchParams.get('studio');
     if(studios[requested])open(requested);
     else if(currentMode==='studio'){
       const saved=(await workspaceRecord())?.studio;if(!studios[saved?.id]){switchMode('carousel');return;}open(saved.id);

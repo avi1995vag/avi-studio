@@ -1,0 +1,14 @@
+.metro-mode .side > :not(#metroPanel) {display:none;}
+.metro-mode #canvas {pointer-events:none;}
+#metroPanel {padding:16px; display:grid; gap:12px; background:#0b121e; color:#edf3ff;}
+#metroPanel[hidden] {display:none;}
+#metroPanel h2,#metroPanel p {margin:0;}
+#metroPanel fieldset {min-width:0; margin:0; border:1px solid #2b4362; padding:10px; border-radius:9px; display:grid; gap:8px;}
+#metroPanel legend {color:#caddfb; font-weight:700;}
+#metroPanel label {display:grid; gap:4px; color:#b6c7dc;}
+#metroPanel .metro-check,#metroCorridors label {display:flex; align-items:center; gap:7px;}
+#metroPanel .metro-row {display:flex; gap:6px; flex-wrap:wrap;}
+#metroPanel textarea {width:100%; resize:vertical;}
+#metroPanel #metroInfo {white-space:pre-line; color:#98dcca;}
+#metroPanel a {color:#9fd3ff;}
+#metroMode[aria-pressed="true"] {outline:2px solid #7ad0ff;}

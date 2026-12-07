@@ -1,18 +1,27 @@
 (() => {
   'use strict';
 
-  const colors = {Purple:'#ba79f7',Green:'#40c890',Yellow:'#f2bc43',Pink:'#f678a6'};
-  const printColors = {Purple:'#7629ac',Green:'#00744e',Yellow:'#966000',Pink:'#b51858'};
+  const colors = {Blue:'#3996ff',Orange:'#fa9549',Red:'#e85e5f',Concept:'#4bbbbb',Purple:'#ba79f7',Green:'#40c890',Yellow:'#f2bc43',Pink:'#f678a6'};
+  const printColors = {Blue:'#165aae',Orange:'#a34c0c',Red:'#b62540',Concept:'#127376',Purple:'#7629ac',Green:'#00744e',Yellow:'#966000',Pink:'#b51858'};
   const themes = {
     night:{bg:'#10141d',card:'#1a2331',ink:'#f3f5ff',accent:'#a9c0ff',secondary:'#ff967d',soft:'#b5c2d7',line:'#415775'},
     paper:{bg:'#faf5e9',card:'#ede6d8',ink:'#191d25',accent:'#34416e',secondary:'#a93429',soft:'#444958',line:'#a29a8e'},
     blueprint:{bg:'#0a2645',card:'#102f53',ink:'#e9f5ff',accent:'#66d6f5',secondary:'#ffb17b',soft:'#b9d9ed',line:'#32628a'},
   };
 
-  async function load() {
-    const response = await fetch('./assets/bengaluru-metro.json');
+  function routeColor(line,look) {
+    const color = line.color || line.name.split(' ')[0];
+    return (look==='paper' ? printColors : colors)[color] || colors.Concept;
+  }
+
+  async function load(root='./assets/') {
+    const response = await fetch(root+'bengaluru-metro.json');
     if (!response.ok) throw Error('Bengaluru Metro data is unavailable.');
     const lines = await response.json();
+    for (const line of lines) line.status='open';
+    for (const line of lines) for (const stop of line.stops) {
+      if (stop.id==='SGRC') stop.name='Tavarekere (S.G. Palya)';
+    }
     const stations = new Map();
     for (const line of lines) {
       line.stops.forEach((stop,index)=>{
@@ -29,7 +38,7 @@
     'majestic':'KGWA','mg road':'MAGR','rv road':'RVR','kr puram':'KRAM','k r puram':'KRAM',
     'vidhana soudha':'VDSA','central college':'VSWA','hosahalli':'HSLI','nayandahalli':'NYHM',
     'whitefield':'WHTM','bommasandra':'BMSD','hebbagodi':'HBGI','konappana agrahara':'ECTN',
-    'ksr railway station':'BRCS','mysuru road':'MYRD','sg palya':'SGRC','s g palya':'SGRC',
+    'tavarekere':'SGRC','suddagunte palya':'SGRC','ksr railway station':'BRCS','mysuru road':'MYRD','sg palya':'SGRC','s g palya':'SGRC',
     'silk board':'SBJT','sampige road':'SPGD','kuvempu road':'KVPR',
   };
   const key = value=>String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\u200b-\u200d]/g,'')
@@ -114,6 +123,33 @@
     }
   }
 
+  function journey(from,to,data,transferCost=4) {
+    const stops = [from,to].map(name=>matchStop(name,data.stations));
+    if (stops.some(row=>row.length!==1)) throw Error('Select two unambiguous operating stations.');
+    const [start,finish] = stops.map(([stop])=>stop.id);
+    if (start===finish) throw Error('Choose different stations.');
+    const queue=[{id:start,line:null,segments:[],cost:0}], visited=new Set();
+    while (queue.length) {
+      queue.sort((a,b)=>a.cost-b.cost);
+      const node=queue.shift(), state=node.id+'|'+(node.line||'');
+      if (visited.has(state)) continue;
+      visited.add(state);
+      if (node.id===finish) return node.segments;
+      for (const line of data.lines) {
+        const index=line.stops.findIndex(stop=>stop.id===node.id);
+        if (index<0) continue;
+        for (const next of [line.stops[index-1],line.stops[index+1]].filter(Boolean)) {
+          const last=node.segments.at(-1);
+          const same=last?.name===line.name;
+          const segments=same ? [...node.segments.slice(0,-1),{...last,to:next.id}] :
+            [...node.segments,{name:line.name,from:node.id,to:next.id}];
+          queue.push({id:next.id,line:line.name,segments,cost:node.cost+1+(node.line&&!same?transferCost:0)});
+        }
+      }
+    }
+    throw Error('No connection in the operating network.');
+  }
+
   function bounds(lines) {
     const points = lines.flatMap(line=>line.path.concat(line.stops.map(stop=>stop.point)));
     const xs = points.map(point=>point[0]), ys = points.map(point=>point[1]);
@@ -123,7 +159,6 @@
   }
 
   function draw(ctx,map,theme,lines,stations,options) {
-    const lookup = options.look==='paper' ? printColors : colors;
     ctx.fillStyle = theme.card;
     ctx.fillRect(map.x,map.y,map.width,map.height);
     if (options.look==='blueprint') {
@@ -142,13 +177,15 @@
       ctx.strokeStyle = theme.bg;
       ctx.stroke();
       ctx.lineWidth = 9;
-      ctx.strokeStyle = lookup[line.name];
+      ctx.strokeStyle = routeColor(line,options.look);
+      if (line.status && line.status!=='open') ctx.setLineDash(line.status==='proposed'||line.status==='concept' ? [4,9] : [13,9]);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
     const visibleIds = new Set(lines.flatMap(line=>line.stops.map(stop=>stop.id)));
     const markedIds = new Set(lines.flatMap(line=>line.selected || [line.stops[0].id,line.stops.at(-1).id]));
     const visible = stations.filter(stop=>visibleIds.has(stop.id));
-    const important = stop=>markedIds.has(stop.id) || (!options.custom && stop.lines.length>1);
+    const important = stop=>markedIds.has(stop.id) || (!options.custom && (stop.lines?.length || 0)>1);
     for (const stop of visible) {
       const [x,y] = map.point(stop.point);
       ctx.beginPath();
@@ -159,7 +196,7 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    if (options.train) lines.forEach((line,i)=>drawTrain(ctx,line.path.map(map.point),lookup[line.name],theme,options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1)));
+    if (options.train) lines.filter(line=>!line.status || line.status==='open').forEach((line,i)=>drawTrain(ctx,line.path.map(map.point),routeColor(line,options.look),theme,options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1)));
     if (options.labels==='off') return [];
     return visible.filter(stop=>options.labels==='all' || important(stop))
       .sort((a,b)=>Number(important(b))-Number(important(a)))
@@ -170,5 +207,5 @@
       });
   }
 
-  self.AviBengaluruMetro = {load,bounds,draw,verifyRoutes,themes,colors,printColors};
+  self.AviBengaluruMetro = {load,bounds,draw,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
 })();

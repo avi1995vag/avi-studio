@@ -6,3 +6,16 @@ Contains selected full-length service shapes and parent stations from the GTFS
 feed and Kannada station names from its OpenStreetMap GeoJSON. Pink shows the
 Kalena Agrahara to S.G. Palya section in that feed. Timetables are omitted.
 The adapted data is distributed under ODbL 1.0. See bengaluru-metro-ODbL.txt.
+
+Upcoming routes in India Motion (reviewed 7 December 2026)
+Pink elevated operating section: JICA press release, 13 November 2026.
+https://www.jica.go.jp/english/overseas/india/information/press/2026/1587234_70871.html
+Blue ORR / Airport: Lok Sabha unstarred question 3087, 2026.
+https://sansad.in/getFile/lsapps/loksabhaquestions/annex/188/AU3087_a08f2L.pdf#page=1
+Phase 3 approved corridors: Press Information Bureau, 16 August 2024.
+https://www.pib.gov.in/PressReleasePage.aspx?PRID=2046079&lang=2&reg=3
+Phase 3A proposal: BMRCL DPR via OpenCity, February 2026.
+https://data.opencity.in/dataset/bengaluru-metro-phase-3a-documents
+
+Future corridors show selected approximate anchors connected schematically.
+They do not represent surveyed tracks or complete official station lists.

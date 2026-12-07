@@ -44,7 +44,7 @@
 
 <section class="insptab" id="tab-ai">
  <div class="ai-hero"><span class="ai-hero-eyebrow">AI CREATIVE DIRECTOR · ಕನ್ನಡ + ENGLISH</span>
-  <h3>Script → motion graphics</h3><p>Paste your story or data. Automatically choose layouts, place original figures and build an editable multi-scene video. Connect a hosted Gemini free-tier model. No software or AI model installation.</p></div>
+  <h3>Script → motion graphics</h3><p>Paste your story or data. Automatically choose layouts, place original figures and build an editable multi-scene video. Optionally connect Gemini for layout suggestions. No software or AI model installation.</p></div>
  <label class="ai-label" for="aiScript">1 · Script / Notes · ಕನ್ನಡ ಸ್ಕ್ರಿಪ್ಟ್</label>
  <textarea class="control" id="aiScript" spellcheck="false" placeholder="ಉದಾ: 2016ರಲ್ಲಿ ₹1 ಲಕ್ಷ ಹೂಡಿಕೆ ಮಾಡಲಾಯಿತು...
 
@@ -55,18 +55,20 @@ Paste a Kannada or English explainer. One sentence or point per line works best.
  <p class="ai-hint">CSV needs a heading row. JSON accepts arrays of objects or rows. When data is provided, charts use its numeric columns; script becomes the storyline title.</p>
  <label class="ai-label" for="aiFile">Or import .csv / .json / .txt</label><input id="aiFile" type="file" class="control" accept=".csv,.json,.txt,text/plain,text/csv,application/json">
  <hr class="ai-divider">
- <div class="ai-grid2"><div><label class="ai-label" for="aiSceneCount">Max. scenes</label><select class="control" id="aiSceneCount"><option value="4">4 scenes</option><option value="6" selected>6 scenes</option><option value="8">8 scenes</option><option value="10">10 scenes</option></select></div>
-  <div><label class="ai-label" for="aiModel">Free-tier cloud model</label><select class="control" id="aiModel"><option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite · recommended</option><option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite · backup</option></select></div></div>
- <div class="ai-model-panel" id="aiCloudSettings">
+ <div><label class="ai-label" for="aiSceneCount">Max. scenes</label><select class="control" id="aiSceneCount"><option value="4">4 scenes</option><option value="6" selected>6 scenes</option><option value="8">8 scenes</option><option value="10">10 scenes</option></select></div>
+ <details class="ai-model-panel" id="aiCloudSettings"><summary>Advanced · Gemini connection</summary>
+  <div><label class="ai-label" for="aiModel">Free-tier cloud model</label><select class="control" id="aiModel"><option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite · recommended</option><option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite · backup</option></select></div>
+  <label><input id="aiUseGemini" type="checkbox"> Use Gemini to suggest layouts</label>
   <div class="ai-provider-heading"><span class="ai-online-dot"></span><strong>Google Gemini · Online AI</strong><small>Kannada + English</small></div>
   <label class="ai-label" for="aiConnection">Connection method</label>
   <select class="control" id="aiConnection"><option value="direct">My free API key · personal testing</option><option value="proxy">Secure cloud endpoint · GitHub publication</option></select>
   <div id="aiDirectSettings"><label class="ai-label" for="aiApiKey">Gemini API key</label><div class="ai-secret-row"><input class="control" id="aiApiKey" type="password" placeholder="Paste your Google AI Studio key" autocomplete="off" spellcheck="false"><button type="button" class="btn" id="aiKeyReveal" aria-label="Show API key">Show</button></div><p class="ai-hint">Free-tier eligible key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Your key is held in this tab only; never add it to GitHub source. Direct browser keys are unsuitable for a public app.</p></div>
   <div id="aiProxySettings" hidden><label class="ai-label" for="aiProxyUrl">Your Cloudflare Worker URL</label><input class="control" id="aiProxyUrl" type="url" placeholder="https://motion-studio-free-ai.yourname.workers.dev" spellcheck="false"><p class="ai-hint">Deploy the included <code>worker/</code> folder once, set its <code>GEMINI_API_KEY</code> secret, and enter your worker address. Never publish the secret itself. Public endpoints need abuse protection/rate limiting.</p></div>
   <p class="ai-privacy">Cloud AI sends the pasted script/data to Google for template suggestions. The service uses the stateless Interactions API; source numbers populate graphics. Free usage has provider rate limits and may vary by account and region.</p>
- </div>
- <button class="btn ai-diagnostic" type="button" id="aiTestConnection">◉ Test AI connection</button><button class="btn primary ai-generate" type="button" id="aiGenerate">✦ Generate motion storyboard</button>
- <div class="ai-feedback" id="aiFeedback" role="status" aria-live="polite">Paste your script and connect Gemini to generate editable scenes.</div>
+  <button class="btn ai-diagnostic" type="button" id="aiTestConnection">Test Gemini connection</button>
+ </details>
+ <button class="btn primary ai-generate" type="button" id="aiGenerate">✦ Generate motion storyboard</button>
+ <div class="ai-feedback" id="aiFeedback" role="status" aria-live="polite">Paste Kannada or English text and generate editable scenes.</div>
  <div id="aiWarnings"></div>
  <div class="ai-section-title"><strong>3 · Generated storyboard</strong><small id="aiStoryboardSummary">Your storyboard will appear here</small></div>
  <div id="aiStoryboardActions" hidden><div class="ai-story-actions"><button class="btn story-play" id="aiPlayStory" type="button">▶ Play full storyboard</button><button class="btn primary" id="aiExportMP4" type="button">↓ Full story MP4</button><button class="btn" id="aiExportWebM" type="button">↓ Full story WebM</button></div>
@@ -102,4 +104,4 @@ Paste a Kannada or English explainer. One sentence or point per line works best.
   <div id="galleryGrid" class="gallery-grid"></div>
  </div>
 </dialog>
-<script src="assets/world.js"></script><script src="assets/studio.js"></script><script src="assets/cloud-ai.js"></script><script src="assets/ai-studio.js?v=text-to-motion"></script></body></html>
+<script src="assets/world.js"></script><script src="assets/studio.js"></script><script src="assets/cloud-ai.js"></script><script src="assets/ai-studio.js?v=script-matching"></script></body></html>

@@ -425,14 +425,13 @@
     const key = mapKey(value);
     return markColors[key] || (/^#[a-f0-9]{6}$/i.test(key) ? key : /^#[a-f0-9]{3}$/i.test(key) ? '#'+key.slice(1).split('').map(char=>char+char).join('') : '');
   };
-  const isMetro = () => territory.value==='bengaluru';
   const isIndia = () => territory.value.startsWith('india');
   const isStates = () => territory.value === 'indiaStates';
   const isDistricts = () => territory.value === 'indiaDistricts';
   const isPC = () => territory.value === 'indiaPC';
   const isAC = () => territory.value === 'indiaAC';
   const isBoundaryLayer = () => isDistricts() || isPC() || isAC();
-  const mapDataKey = () => isMetro() ? 'metro' : isDistricts() ? 'districts' : isPC() ? 'pc' : isAC() ? 'ac' : isIndia() ? 'india' : 'world';
+  const mapDataKey = () => isDistricts() ? 'districts' : isPC() ? 'pc' : isAC() ? 'ac' : isIndia() ? 'india' : 'world';
   const dataSets = {};
   let focusCode = '';
   let hitAreas = [];
@@ -876,30 +875,26 @@
     return {before,beforeStyles,after,afterStyles,matched,skipped};
   }
 
-  let metroProgress = null, metroAnimation = 0;
-  let metroRouteCache = {source:null};
   function renderMap() {
     activeFont = mapTypeface();
     mapCanvas.dataset.draggable = 'true';
-    const metro = isMetro(), india = isIndia(), stateMode = isStates(), boundaryLayer = isBoundaryLayer();
+    const india = isIndia(), stateMode = isStates(), boundaryLayer = isBoundaryLayer();
     // India boundary views are intentionally state-first. This avoids stale
     // district/constituency names leaking between different map layers.
-    if (get('mapMetroTools')) get('mapMetroTools').hidden = !metro;
-    get('mapCountryOptions').hidden = india || metro;
+    get('mapCountryOptions').hidden = india;
     get('mapStateOptions').hidden = !stateMode;
-    get('mapLayoutField').hidden = metro;
-    get('mapScopeRow').hidden = metro;
+    get('mapLayoutField').hidden = false;
+    get('mapScopeRow').hidden = false;
     mapScope.disabled = !boundaryLayer;
     syncScopeCopy(boundaryLayer);
     get('mapIndiaCredits').hidden = !india;
-    get('mapWorldCredits').hidden = india || metro;
+    get('mapWorldCredits').hidden = india;
     stateFocus.setAttribute('aria-pressed',String(Boolean(focusCode)));
     stateFocus.textContent = focusCode ? 'Show all India' : 'Focus state';
     hitAreas = [];
     outlineHitPath = null;
     const data = dataSets[mapDataKey()];
     if (!data) {
-      if (metro) get('mapMetroApply').disabled = true;
       enableMap(false);
       void loadMap(mapDataKey());
       return;
@@ -909,32 +904,18 @@
       mapScope.dataset.layer = mapDataKey();
     }
 
-    const metroEditor = self.AviBengaluruMetro;
-    const metroLook = get('mapMetroLook')?.value;
-    const applied = metro ? get('mapMetroApplied').value : '';
-    if (applied && applied!==metroRouteCache.source) {
-      metroRouteCache = {source:applied,...metroEditor.verifyRoutes(applied,data)};
-    }
-    const customRoutes = applied && metroRouteCache.routes.length ? metroRouteCache.routes : null;
-    const metroLines = metro ? customRoutes || data.lines.filter(line=>get('mapMetroLine').value==='all' || line.name===get('mapMetroLine').value) : [];
-    if (metro && metroProgress===null) {
-      const count = customRoutes?.length || 0;
-      get('mapMetroLine').disabled = Boolean(count);
-      get('mapMetroFeedback').textContent = count ? count+' verified '+(count===1?'route':'routes')+' · '+customRoutes.reduce((sum,line)=>sum+line.stops.length,0)+' station stops across the routes.' : '';
-      get('mapMetroApply').disabled = false;
-    }
-    const baseTheme = metro ? metroEditor.themes[metroLook] : (() => {
+    const baseTheme = (() => {
       const [bg,card,ink,accent,secondary] = designLooks[get('mapDesign').value] || designLooks.signal;
       return {bg,card,ink,accent,secondary,soft:ink+'bb',line:accent+'88'};
     })();
     const theme = get('mapUseCustomColors').checked ? {...baseTheme,bg:get('mapBackgroundColor').value,ink:get('mapTextColor').value,accent:get('mapAccentColor').value,card:get('mapPanelColor').value,soft:get('mapTextColor').value,line:get('mapAccentColor').value+'66'} : baseTheme;
-    const layout = metro ? 'atlas' : get('mapLayout').value;
+    const layout = get('mapLayout').value;
     get('mapComparisonTools').hidden = !(layout==='comparison' && (!india || stateMode || boundaryLayer));
     const height = Number(get('mapShape').value);
-    const credit = [get('mapSource').value.trim(),metro ? '© OpenStreetMap contributors · Vonter bmrcl-gtfs (ODbL)' : 'Made with AvI Studio'].filter(Boolean).join('  ·  ');
+    const credit = [get('mapSource').value.trim(),'Made with AvI Studio'].filter(Boolean).join('  ·  ');
     const titleSize = Number(get('mapTitleSize').value);
     const bodySize = Number(get('mapBodySize').value);
-    const {ctx,top,bottom,titleArea,deckArea} = begin(mapCanvas,height,theme,get('mapTitle').value || (metro ? 'Namma Metro' : 'Untitled map'),get('mapDeck').value,credit,metro ? 'BENGALURU TRANSIT' : 'MAP GRAPHIC',{
+    const {ctx,top,bottom,titleArea,deckArea} = begin(mapCanvas,height,theme,get('mapTitle').value || 'Untitled map',get('mapDeck').value,credit,'MAP GRAPHIC',{
       titleX:mapPositions.title.x,titleY:mapPositions.title.y,deckX:mapPositions.deck.x,deckY:mapPositions.deck.y,titleSize,bodySize,noFrame:true,
     });
     const focus = stateMode && focusCode ? data.states.find(state => state.code === focusCode) : null;
@@ -946,11 +927,7 @@
       ? (mapScope.options[mapScope.selectedIndex]?.textContent || 'the selected state')
       : 'All India';
     refreshFeaturePicker(data,scopedFeatures,scopeName);
-    if (metro) {
-      get('mapBoundaryTools').hidden = true;
-      get('mapPlaceEditor').hidden = true;
-    }
-    const view = metro ? metroEditor.bounds(metroLines) : boundaryLayer ? featureBounds(scopedFeatures) : india ? indiaBounds(focus ? focus.bounds : data.bounds, Boolean(focus)) : regions[territory.value];
+    const view = boundaryLayer ? featureBounds(scopedFeatures) : india ? indiaBounds(focus ? focus.bounds : data.bounds, Boolean(focus)) : regions[territory.value];
     const fills = new Map();
     const markStyles = new Map();
     const markNotes = new Map();
@@ -959,7 +936,7 @@
     const stateRows = [];
     let skipped = 0;
     const savedValues = get('mapValues').value;
-    const input = metro ? '' : stateMode ? stateValues.value : (india && !boundaryLayer) ? '' : savedValues;
+    const input = stateMode ? stateValues.value : (india && !boundaryLayer) ? '' : savedValues;
     for (const line of input.split('\n').filter(value => value.trim())) {
       const [label,raw,note] = line.split('|');
       const id = boundaryLayer ? featureIdentity(resolveBoundaryFeature(label,data,scopedFeatures)?.properties) : data.names.get(mapKey(label));
@@ -999,9 +976,6 @@
       for (const [,before,after] of mapDataRows(get('mapComparisonData').value)) for (const value of [before,after]) {
         if (value && colorToken(value)) categoryLegend.set(value,markColorValue(value));
       }
-    }
-    if (metro) for (const line of metroLines) {
-      categoryLegend.set(line.name+' Line',(metroLook==='paper' ? metroEditor.printColors : metroEditor.colors)[line.name]);
     }
     const values = [...fills.values()].filter(Number.isFinite);
     const beforeValues = comparison ? [...comparison.before.values()].filter(Number.isFinite) : [];
@@ -1048,7 +1022,7 @@
     ctx.lineJoin = 'round';
 
     function labelAt(label,x,y,color,id='') {
-      if ((!metro && get('mapLabelMode').value==='off') || (id && placeStyle(id).visible===false)) return;
+      if (get('mapLabelMode').value==='off' || (id && placeStyle(id).visible===false)) return;
       const labelSize = Number(get('mapLabelSize').value);
       const offset = id ? placeStyle(id).offset || {x:0,y:0} : {x:0,y:0};
       x += offset.x; y += offset.y;
@@ -1125,12 +1099,7 @@
     ctx.rect(map.x,map.y,map.width,map.height);
     ctx.clip();
 
-    if (metro) {
-      pendingBoundaryLabels.push(...metroEditor.draw(ctx,map,theme,metroLines,data.stations,{
-        look:metroLook,labels:get('mapMetroLabels').value,language:get('mapMetroLanguage').value,
-        custom:Boolean(customRoutes), train:get('mapMetroTrain').checked, progress:metroProgress,
-      }));
-    } else if (india && !boundaryLayer) {
+    if (india && !boundaryLayer) {
       const outline = polygonPath(data.outline,map.point);
       ctx.fillStyle = stateMode ? mixColor(theme.card,theme.ink,.18) : theme.accent;
       outlineHitPath = outline;
@@ -1195,8 +1164,7 @@
     let pinCount = 0;
     for (const line of get('mapPins').value.split('\n').filter(value => value.trim())) {
       const [label,latText,lonText] = line.split('|').map(value => value.trim());
-      const station = metro && !latText && data.stations.find(stop=>[stop.id,stop.name,stop.kannada].some(name=>mapKey(name)===mapKey(label)));
-      const point = label && pinCount < 10 ? (station ? {lon:station.point[0],lat:station.point[1]} : resolvePin(label,latText,lonText,data,scopedFeatures)) : null;
+      const point = label && pinCount < 10 ? resolvePin(label,latText,lonText,data,scopedFeatures) : null;
       if (!point) {
         skipped++;
         continue;
@@ -1273,10 +1241,10 @@
         text(ctx,label,x+29,y,210);
       });
     }
-    const scopedMessage = metro ? metroLines.map(line=>line.name).join(', ')+' · Drag station labels or the map to arrange your graphic. ' : boundaryLayer ? 'Showing ' + scopedFeatures.length.toLocaleString('en-IN') + ' ' + (isDistricts() ? 'district' : isPC() ? 'Lok Sabha constituency' : 'Assembly constituency') + (scopeKey==='all' ? ' boundaries across India.' : ' boundaries in ' + scopeName + '.') + ' ' : '';
+    const scopedMessage = boundaryLayer ? 'Showing ' + scopedFeatures.length.toLocaleString('en-IN') + ' ' + (isDistricts() ? 'district' : isPC() ? 'Lok Sabha constituency' : 'Assembly constituency') + (scopeKey==='all' ? ' boundaries across India.' : ' boundaries in ' + scopeName + '.') + ' ' : '';
     const markMessage = boundaryLayer && boundaryRows.length ? boundaryRows.length + (boundaryRows.length===1 ? ' boundary marked. ' : ' boundaries marked. ') : boundaryLayer ? 'Choose a boundary above to colour and label it. ' : '';
-    if (metroProgress===null) mapStatus.textContent = (skipped ? skippedRows(skipped) + ' Add a supported place name or Label | latitude | longitude. ' : '') + scopedMessage + markMessage + 'Drag headline, map, pins, story cards, or an uploaded photo to arrange this composition.';
-    const subject = metro ? 'Bengaluru Namma Metro' : stateMode ? (focus ? focus.name : 'India, 36 states and union territories') : boundaryLayer ? scopeName + ' boundary map' : india ? 'India national outline' : 'Regional map';
+    mapStatus.textContent = (skipped ? skippedRows(skipped) + ' Add a supported place name or Label | latitude | longitude. ' : '') + scopedMessage + markMessage + 'Drag headline, map, pins, story cards, or an uploaded photo to arrange this composition.';
+    const subject = stateMode ? (focus ? focus.name : 'India, 36 states and union territories') : boundaryLayer ? scopeName + ' boundary map' : india ? 'India national outline' : 'Regional map';
     mapCanvas.setAttribute('aria-label',subject + '. ' + boundaryRows.length + ' marked boundaries and ' + pinCount + ' visible pins.');
     enableMap(true);
   }
@@ -1287,9 +1255,7 @@
     inflight.add(key);
     mapStatus.textContent = 'Loading map data…';
     try {
-      if (key==='metro') {
-        dataSets.metro = await self.AviBengaluruMetro.load();
-      } else if (key==='india') {
+      if (key==='india') {
         const localMap = self.AVI_INDIA_MAP;
         let data;
         if (localMap) data = JSON.parse(JSON.stringify(localMap));
@@ -1378,7 +1344,7 @@
     } finally { inflight.delete(key); }
   }
 
-  const mapFields = ['mapRegion','mapScope','mapDesign','mapTheme','mapLayout','mapTitle','mapDeck','mapValues','mapBulkData','mapComparisonData','mapPins','mapSource','mapShape','mapStateValues','mapLabels','mapLabelMode','mapLabelSize','mapFont','mapCustomFont','mapTitleSize','mapBodySize','mapScale','mapMarkerSize','mapOverlayScale','mapUseCustomColors','mapBackgroundColor','mapTextColor','mapAccentColor','mapPanelColor','mapMarkColor','mapMetroLine','mapMetroLook','mapMetroLabels','mapMetroLanguage','mapMetroApplied','mapMetroTrain'];
+  const mapFields = ['mapRegion','mapScope','mapDesign','mapTheme','mapLayout','mapTitle','mapDeck','mapValues','mapBulkData','mapComparisonData','mapPins','mapSource','mapShape','mapStateValues','mapLabels','mapLabelMode','mapLabelSize','mapFont','mapCustomFont','mapTitleSize','mapBodySize','mapScale','mapMarkerSize','mapOverlayScale','mapUseCustomColors','mapBackgroundColor','mapTextColor','mapAccentColor','mapPanelColor','mapMarkColor'];
   const saveMap = editable(mapFields,'app_mapGraphic',renderMap);
   const syncMapControls = () => {
     get('mapCustomColors').hidden = !get('mapUseCustomColors').checked;
@@ -1610,91 +1576,11 @@
   get('mapStateHighlight').addEventListener('click',()=>toggleState(statePick.value));
   stateFocus.addEventListener('click',()=>{ focusCode = focusCode ? '' : statePick.value; renderMap(); });
   statePick.addEventListener('change',()=>{ if (focusCode) { focusCode = statePick.value; renderMap(); } });
-  function useMetroCopy() {
-    if (get('mapTitle').value==='India at a glance') get('mapTitle').value='Namma Metro';
-    if (get('mapDeck').value==='State highlights and a location pin') get('mapDeck').value='Bengaluru rail network';
-    if (get('mapPins').value.replace(/\r/g,'')==='Koppal\nRaichur\nBallari\nGangavati') get('mapPins').value='';
-  }
   territory.addEventListener('change',()=>{
     focusCode = '';
     if (isBoundaryLayer()) get('mapValues').value = '';
-    if (isMetro()) useMetroCopy();
     saveMap();
   });
-  get('openBengaluruMetro').addEventListener('click',()=>{
-    territory.value='bengaluru';
-    focusCode='';
-    useMetroCopy();
-    saveMap();
-  });
-  const metroBulk = get('mapMetroBulk'), metroApplied = get('mapMetroApplied'), metroPlay = get('mapMetroPlay');
-  metroBulk.value = metroApplied.value;
-  get('mapMetroExample').addEventListener('click',()=>{
-    metroBulk.value='Purple | Whitefield | Indiranagar | Majestic\nGreen | Majestic | Jayanagar | RV Road\nYellow | RV Road | Silk Board | Bommasandra';
-    metroBulk.focus();
-  });
-  function verifyAndFitMetroRoutes() {
-    const data = dataSets.metro;
-    if (!data) return;
-    const source = metroBulk.value.trim();
-    const result = self.AviBengaluruMetro.verifyRoutes(source,data);
-    if (result.errors.length || !result.routes.length) {
-      get('mapMetroFeedback').textContent=result.errors.join('\n') || 'Paste at least two stops.';
-      return;
-    }
-    metroApplied.value=source;
-    metroRouteCache={source,...result};
-    mapPositions.map={x:0,y:0};
-    get('mapScale').value='100';
-    lsSet('app_mapPositions_v4',JSON.stringify(mapPositions));
-    syncMapControls();
-    saveMap();
-  }
-  get('mapMetroApply').addEventListener('click',verifyAndFitMetroRoutes);
-  metroBulk.addEventListener('input',event=>{
-    if (event.inputType==='insertFromPaste') verifyAndFitMetroRoutes();
-  });
-  get('mapMetroClear').addEventListener('click',()=>{
-    metroApplied.value='';
-    get('mapMetroLine').value='all';
-    saveMap();
-  });
-  function stopMetroPreview() {
-    if (metroAnimation) cancelAnimationFrame(metroAnimation);
-    metroAnimation=0;
-    metroProgress=null;
-    metroPlay.textContent='Play train preview';
-    metroPlay.setAttribute('aria-pressed','false');
-  }
-  metroPlay.addEventListener('click',()=>{
-    if (metroAnimation) {stopMetroPreview();renderMap();return;}
-    if (!dataSets.metro) return;
-    get('mapMetroTrain').checked=true;
-    saveMap();
-    metroPlay.textContent='Pause train preview';
-    metroPlay.setAttribute('aria-pressed','true');
-    const start=performance.now();
-    let last=0;
-    function tick(now) {
-      if (!isMetro() || !mapCanvas.getClientRects().length || !get('mapMetroTrain').checked) {
-        stopMetroPreview();
-        if (isMetro()) renderMap();
-        return;
-      }
-      if (now-last>=65) {
-        metroProgress=((now-start)%18000)/18000;
-        renderMap();
-        last=now;
-      }
-      metroAnimation=requestAnimationFrame(tick);
-    }
-    metroAnimation=requestAnimationFrame(tick);
-  });
-  if (isMetro()) useMetroCopy();
-  if (typeof location!=='undefined' && new URLSearchParams(location.search).get('map')==='bengaluru') {
-    territory.value='bengaluru';
-    useMetroCopy();
-  }
   mapScope.addEventListener('change',renderMap);
   mapCanvas.addEventListener('click',event=>{
     if (suppressMapClick) { suppressMapClick = false; return; }

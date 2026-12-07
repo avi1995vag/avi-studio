@@ -43,3 +43,24 @@ test('rejects unknown, off-corridor, ambiguous, and out-of-order stops',()=>{
     assert.match(result.errors[0],message);
   }
 });
+
+test('finds an operating journey across interchanges and returns real track segments',()=>{
+  const trip=metro.journey('Whitefield','Bommasandra',data,200);
+  assert.equal(trip.map(leg=>leg.name).join(','),'Purple,Green,Yellow');
+  assert.equal(trip[0].to,'KGWA');
+  assert.equal(trip[1].to,'RVR');
+  assert.equal(trip[2].to,'BMSD');
+  assert.equal(metro.verifyRoutes(trip.map(leg=>[leg.name,leg.from,leg.to].join(' | ')).join('\n'),data).errors.length,0);
+  assert.throws(()=>metro.journey('Airport','Bommasandra',data),/unambiguous/);
+});
+
+test('renders operating and future route geometry even without station line metadata',()=>{
+  const ctx = new Proxy({}, {get:(target,key)=>target[key] || (()=>{})});
+  const line={...data.lines[0],status:'open'};
+  const future={name:'Blue Airport',status:'construction',path:[[77.6,13],[77.7,13.2]],stops:[
+    {id:'a',name:'Hebbal',point:[77.6,13]},{id:'b',name:'Airport',point:[77.7,13.2]},
+  ]};
+  const labels=metro.draw(ctx,{x:0,y:0,width:500,height:500,point:point=>point},metro.themes.paper,
+    [line,future],[...line.stops,...future.stops],{look:'paper',labels:'key',language:'en',train:true});
+  assert.ok(labels.some(label=>label.label==='Airport'));
+});

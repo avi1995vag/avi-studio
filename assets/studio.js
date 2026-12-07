@@ -1183,6 +1183,7 @@ function drawSlide(canvas,slide,idx,{image,count=slides.length}={}){
     else if(layout==='breaking-banner') drawBreakingBanner(ctx,slide,idx,W,H,th,img,TF,BF,isLast);
     else if(layout==='cta') drawCTA(ctx,slide,idx,W,H,th,img,TF,BF);
     else drawNewsCard(ctx,slide,idx,W,H,th,img,TF,BF,isLast);
+    if(layout!=='freeform' && slide===posterSlide) window.AviPosterPlacement?.draw(ctx,slide,th,null,TF);
     if(img && (!Object.hasOwn(CAROUSEL_LAYOUTS,layout) || ['carousel-lead','carousel-feature'].includes(layout))) drawSlidePhotoCredit(ctx,slide);
   }catch(e){ console.error(e); }
 }

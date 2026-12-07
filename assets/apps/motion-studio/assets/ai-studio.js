@@ -20,7 +20,7 @@
     .map(x=>x.trim().replace(/^[-*•\d]+[.)\-:]\s*/,''))
     .filter(x=>x.length>=3);
   const figures = s => [...String(s).matchAll(/(?:[₹$€£]\s*)?[-+]?[\d೦-೯०-९][\d೦-೯०-९,]*(?:\.[\d೦-೯०-९]+)?\s*(?:%|ಲಕ್ಷ|ಕೋಟಿ|LPA|crore|lakh|million|billion|k|K)?/g)]
-    .map(x=>x[0].trim()).filter(x=>/\d/.test(x));
+    .map(x=>x[0].trim()).filter(x=>/\d/.test(numeral(x)));
   const K = {
     finance:/ಹೂಡಿಕೆ|ಹಣ|ಬಡ್ಡಿ|ಉಳಿತಾಯ|ಲಾಭ|ನಷ್ಟ|ರೂಪಾಯಿ|ಆದಾಯ|ಖರ್ಚು|ಚಿನ್ನ|ಬ್ಯಾಂಕ್|ಷೇರು|ನಿಫ್ಟಿ|ನಿವೇಶನ|investment|invest|gold|bank|stock|mutual|finance|salary|profit|revenue|expense|cost|budget|money|saving/i,
     compare:/ಹೋಲಿಕೆ|ವಿರುದ್ಧ|ಹೆಚ್ಚು|ಕಡಿಮೆ|ತುಲನ|ವರ್ಸಸ್|ಮತ್ತು|ಹಾಗೂ|vs\.?\b|versus|compare|comparison|against|better|which|than|before and after/i,
@@ -34,8 +34,8 @@
   const langLabel = s => isKannada(s)?'ಕನ್ನಡ':'ENGLISH';
   const titleFrom = line => { const p=safeStr(line,140),words=p.split(/\s+/); return words.length>10 ? words.slice(0,10).join(' ')+'…' : (p.length>95?p.slice(0,92).replace(/\s+\S*$/,'')+'…':p);};
   const categoryFrom = line => {
-    if(K.maps.test(line)) return 'map';
     if(K.finance.test(line)) return 'finance';
+    if(K.maps.test(line)) return 'map';
     if(K.compare.test(line)) return 'compare';
     if(K.timeline.test(line)) return 'timeline';
     if(K.quote.test(line)) return 'quote';
@@ -104,7 +104,7 @@
     let base=matches(templateId)||matches('hook_clean')||SCENES[0];
     const data={};for(const f of base.fields)data[f.key]='';
     if('title' in data)data.title=titleFrom(title);
-    if('tag' in data)data.tag=isKannada(source)?'ಡೇಟಾ ಆಧಾರಿತ ಕಥೆ':'YOUR SOURCE • AUTO DESIGN';
+    if('tag' in data)data.tag='';
     if('description' in data)data.description=safeStr(source,170);
     if('note' in data)data.note=safeStr(source,145);
     Object.assign(data,fields);
@@ -122,6 +122,18 @@
       return [makePlan('hook_clean',routeTitle,text,{description:`${routes.length} supplied waypoints`},'opening'),
         makePlan(indian?'india_route':'world_route',routeTitle,routes.join('\n'),{route:routes.join('\n'),note:'Waypoints from supplied coordinates · verify location data'},'map')].slice(0,target);
     }
+    const labeled = text.split(/\r?\n/).map(line=>line.match(/^([^|:\n]{2,70})\s*[|:]\s*([₹$€£]?\s*[-+]?[\d೦-೯०-९][\d೦-೯०-९,.]*(?:\s*%)?)\s*$/)).filter(Boolean);
+    if (labeled.length>=2 && labeled.length===text.trim().split(/\r?\n/).filter(line=>line.trim()).length) {
+      const values=[...new Set(labeled.map(row=>currencySymbol(row[2]) || (row[2].includes('%')?'%':'')))];
+      if (values.length===1) {
+        const rows=labeled.map(row=>[row[1].trim(),row[2].trim(),numeric(row[2])]);
+        return [makePlan('bar',isKannada(text)?'ಅಂಕಿಅಂಶಗಳ ಹೋಲಿಕೆ':'Compare the figures',text,{
+          labels:rows.map(([label])=>label.replace(/,/g,' ')).join(','),
+          values:rows.map(([, ,value])=>value).join(','),
+          note:rows.map(([label,value])=>label+': '+value).join(' · '),
+        },'data')];
+      }
+    }
     let chunks=splitSentences(text);if(!chunks.length)throw Error('Add a script with at least one meaningful sentence.');
     if(chunks.length>target){ // merge adjoining lines; retain all source content and order
       const merged=[];let at=0;
@@ -135,14 +147,18 @@
       const beforeAfter=amounts.length>=2 && (K.finance.test(s)||K.timeline.test(s)||K.change.test(s));
       let kind=i===0&&chunks.length>1?'opening':beforeAfter?'compare':K.percentage.test(s)&&nums.some(x=>x.includes('%'))?'percent':mode==='compare'&&nums.length>=2?'compare':nums.length>=1&&(mode==='finance'||mode==='result')?'finance':mode;
       let id=choose(kind,s,i),fields={},warnings=[];
+      if (kind==='opening') id='hook_clean';
+      if (kind==='editorial') id='hook_clean';
+      if (kind==='timeline') id='hook_clean';
+      if (kind==='compare' && nums.length<2) id='hook_clean';
       if(beforeAfter&&kind==='compare')id=i%2?'before':'v8_wave_compare';
-      if(nums.length===0&&['timeline','finance'].includes(kind))id='v8_blueprint';
+      if(nums.length===0&&['timeline','finance','result'].includes(kind))id='hook_clean';
       const pct=nums.find(n=>n.includes('%'));
       if(kind==='percent'&&pct&&(numeric(pct)>100||numeric(pct)<0))id='stat';
       if(kind==='percent'&&pct&&!/^(100|0)\s*%$/.test(pct))id=choose('percent',s,i);
       if(kind==='map'){
         const routeLines=s.split(/\n|;/).map(x=>x.trim()).filter(x=>/^.+\s*\|\s*-?\d+\.?\d*\s*\|\s*-?\d+\.?\d*/.test(x));
-        if(routeLines.length<2){id='v8_blueprint';warnings.push('Map needs city | latitude | longitude coordinates; using a diagram instead.');}
+        if(routeLines.length<2){id='hook_clean';}
         else fields.route=routeLines.join('\n');
       }
       if(['stat','v8_odometer','v8_radial_meter','v8_liquid_level','v8_sparkline','v8_shockwave','v8_planet_orbit'].includes(id)){
@@ -166,7 +182,7 @@
       if(id==='quote'||id==='quote_panel')fields={quote:safeStr(s,230),description:safeStr(s,170),author:''};
       if(id==='v8_parallax_stack')fields={a:safeStr(s,60),b:'',c:'',note:''};
       if(id==='v8_news_flash')fields={value:safeStr(s,65),note:''};
-      if(nums.length===0&&['finance','percent'].includes(kind)){id='v8_quote_stage';fields={value:safeStr(s,200),note:''}}
+      if(nums.length===0&&['finance','percent'].includes(kind)){id='hook_clean';fields={description:safeStr(s,200)}}
       slides.push(makePlan(id,s,s,fields,kind,warnings));
     });
     return slides;
@@ -345,27 +361,33 @@
     const content=$id('aiScript').value.trim(),data=$id('aiData').value.trim();
     stopPreview();
     if(!content&&!data){report('Paste a Kannada/English script or CSV/JSON data first.',true);return}
-    const connectionField=$id($id('aiConnection').value==='proxy'?'aiProxyUrl':'aiApiKey');
-    if(!connectionField.value.trim()){
-      report('Connect Gemini below, then select Generate motion storyboard to use your pasted script.',true);
-      connectionField.focus();
-      return;
-    }
     btn.disabled=true;btn.textContent='Creating…';
     try{
       const max=Number($id('aiSceneCount').value)||6;let planned,warnings=[],segments=[];
       if(data){const dataset=parseData(data);const r=planDataset(dataset,content,max);planned=r.slides;warnings.push(...r.warnings);segments=planned.map(x=>x.source)}
       else {planned=planScript(content,max);segments=planned.map(x=>x.source)}
-      report('Asking hosted Gemini to match your Kannada/English story with the best layouts…');
-      const suggestions=await askCloudAI(segments,content);
-      applyModelSuggestions(planned,suggestions);
+      let sourceLabel='script matching', providerNotice='';
+      generated.usedModel='';
+      if ($id('aiUseGemini').checked) {
+        const connectionField=$id($id('aiConnection').value==='proxy'?'aiProxyUrl':'aiApiKey');
+        if (connectionField.value.trim()){
+          report('Matching scenes with Gemini…');
+          try {
+            const suggestions=await askCloudAI(segments,content);
+            applyModelSuggestions(planned,suggestions);
+            sourceLabel=generated.usedModel || 'Gemini';
+          } catch (error) {
+            providerNotice=' Gemini was unavailable. '+error.message;
+          }
+        } else providerNotice=' Add a Gemini connection in Advanced to use Gemini matching.';
+      }
       if(!planned.length)throw Error('No suitable scenes could be created from this input.');
       clearGenerated();generated.source=[content,data].filter(Boolean).join('\n\n');generated.warnings=warnings;
       for(const plan of planned)addGenerated(plan);
       const warningsEl=$id('aiWarnings');warningsEl.replaceChildren();warnings.forEach(w=>{const x=document.createElement('div');x.className='ai-warning';x.textContent='⚠ '+w;warningsEl.append(x)});
       state.category='ALL';categories();sceneList();setScene(generated.order[0]);state.playing=false;drawStoryboard();
       const kannada=isKannada(generated.source);if(kannada){const pick=$id('studioFont');if(pick){pick.value='Anek Kannada';pick.dispatchEvent(new Event('change',{bubbles:true}))}}
-      report(`${planned.length} scenes created with ${generated.usedModel||'Gemini'}. Review numbers, text and scene design before exporting.`);
+      report(`${planned.length} editable ${planned.length===1?'scene':'scenes'} created using ${sourceLabel}.${providerNotice}`);
     }catch(e){report(e.message,true)}finally{btn.disabled=false;btn.textContent='✦ Generate motion storyboard'}
   }
   async function exportStory(mode){
