@@ -102,25 +102,37 @@
     return {routes,errors};
   }
 
-  function drawTrain(ctx,path,color,theme,progress) {
-    const distances = path.slice(1).map(([x,y],i)=>Math.hypot(x-path[i][0],y-path[i][1]));
-    let remaining = distances.reduce((a,b)=>a+b,0)*progress;
-    for (const [i,length] of distances.entries()) {
-      if (remaining>length || !length) {remaining-=length;continue;}
-      const [x,y]=path[i], [nextX,nextY]=path[i+1];
-      const t=remaining/length;
-      ctx.save();
-      ctx.translate(x+(nextX-x)*t,y+(nextY-y)*t);
-      ctx.rotate(Math.atan2(nextY-y,nextX-x));
-      ctx.beginPath();
-      ctx.roundRect(-27,-12,54,24,9);
-      ctx.fillStyle=theme.bg;ctx.fill();
-      ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
-      ctx.fillStyle=color;
-      for (const windowX of [-18,-6,6,17]) ctx.fillRect(windowX,-5,7,10);
-      ctx.restore();
-      break;
+  function track(path) {
+    const cumulative=[0];
+    for(let i=1;i<path.length;i++){
+      const [x,y]=path[i], [a,b]=path[i-1];
+      cumulative.push(cumulative[i-1]+Math.hypot((x-a)*Math.cos(y*Math.PI/180),y-b));
     }
+    return {path,cumulative,length:cumulative.at(-1)};
+  }
+
+  function sampleTrack({path,cumulative,length},progress){
+    const distance=Math.min(1,Math.max(0,progress))*length;
+    let i=1;
+    while(i<cumulative.length-1 && cumulative[i]<distance)i++;
+    const start=path[i-1], end=path[i] || start;
+    const t=(distance-cumulative[i-1])/(cumulative[i]-cumulative[i-1] || 1);
+    return {point:[start[0]+(end[0]-start[0])*t,start[1]+(end[1]-start[1])*t],start,end,index:i};
+  }
+
+  function drawTrain(ctx,map,pose,color,theme,size=1) {
+    const [x,y]=map.point(pose.point), [ax,ay]=map.point(pose.start), [bx,by]=map.point(pose.end);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(Math.atan2(by-ay,bx-ax));
+    ctx.scale(size,size);
+    ctx.beginPath();
+    ctx.roundRect(-27,-12,54,24,9);
+    ctx.fillStyle=theme.bg;ctx.fill();
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle=color;
+    for(const windowX of [-18,-6,6,17])ctx.fillRect(windowX,-5,7,10);
+    ctx.restore();
   }
 
   function journey(from,to,data,transferCost=4) {
@@ -160,7 +172,7 @@
 
   function draw(ctx,map,theme,lines,stations,options) {
     ctx.fillStyle = theme.card;
-    ctx.fillRect(map.x,map.y,map.width,map.height);
+    if (!options.fullCanvas) ctx.fillRect(map.x,map.y,map.width,map.height);
     if (options.look==='blueprint') {
     ctx.strokeStyle = theme.line;
     ctx.lineWidth = 1;
@@ -172,11 +184,13 @@
     ctx.lineCap = 'round';
     for (const line of lines) {
       ctx.beginPath();
-      line.path.forEach((p,index)=>index ? ctx.lineTo(...map.point(p)) : ctx.moveTo(...map.point(p)));
-      ctx.lineWidth = 16;
+      const pose=options.poses?.get(line);
+      const points=pose && options.reveal ? [...line.path.slice(0,pose.index),pose.point] : line.path;
+      points.forEach((p,index)=>index ? ctx.lineTo(...map.point(p)) : ctx.moveTo(...map.point(p)));
+      ctx.lineWidth = 16*(options.unit || 1);
       ctx.strokeStyle = theme.bg;
       ctx.stroke();
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 9*(options.unit || 1);
       ctx.strokeStyle = routeColor(line,options.look);
       if (line.status && line.status!=='open') ctx.setLineDash(line.status==='proposed'||line.status==='concept' ? [4,9] : [13,9]);
       ctx.stroke();
@@ -189,14 +203,18 @@
     for (const stop of visible) {
       const [x,y] = map.point(stop.point);
       ctx.beginPath();
-      ctx.arc(x,y,important(stop) ? 8 : 3.8,0,Math.PI*2);
+      ctx.arc(x,y,(important(stop) ? 8 : 3.8)*(options.unit || 1),0,Math.PI*2);
       ctx.fillStyle = theme.ink;
       ctx.fill();
       ctx.strokeStyle = theme.bg;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    if (options.train) lines.filter(line=>!line.status || line.status==='open').forEach((line,i)=>drawTrain(ctx,line.path.map(map.point),routeColor(line,options.look),theme,options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1)));
+    if (options.train) lines.filter(line=>!line.status || line.status==='open').forEach((line,i)=>{
+      if(options.onlyTrain && line!==options.onlyTrain)return;
+      const pose=options.poses?.get(line) || sampleTrack(track(line.path),options.progress==null ? .24+(i%4)*.17 : .04+.92*((options.progress+i*.13)%1));
+      drawTrain(ctx,map,pose,routeColor(line,options.look),theme,options.unit || 1);
+    });
     if (options.labels==='off') return [];
     return visible.filter(stop=>options.labels==='all' || important(stop))
       .sort((a,b)=>Number(important(b))-Number(important(a)))
@@ -207,5 +225,5 @@
       });
   }
 
-  self.AviBengaluruMetro = {load,bounds,draw,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
+  self.AviBengaluruMetro = {load,bounds,draw,track,sampleTrack,verifyRoutes,journey,matchStop,routeColor,themes,colors,printColors};
 })();

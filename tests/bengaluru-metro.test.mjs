@@ -64,3 +64,11 @@ test('renders operating and future route geometry even without station line meta
     [line,future],[...line.stops,...future.stops],{look:'paper',labels:'key',language:'en',train:true});
   assert.ok(labels.some(label=>label.label==='Airport'));
 });
+
+test('samples train position by travelled distance, including the exact route endpoints',()=>{
+  const path=[[77.5,12.9],[77.5,12.91],[77.5,12.94]];
+  const route=metro.track(path);
+  assert.equal(metro.sampleTrack(route,0).point[1],12.9);
+  assert.ok(Math.abs(metro.sampleTrack(route,.5).point[1]-12.92)<1e-9);
+  assert.equal(metro.sampleTrack(route,1).point[1],12.94);
+});

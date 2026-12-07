@@ -5,6 +5,77 @@
   const canvas = get('posterCanvas');
   const layer = get('posterPlaceLayer');
   const hint = get('posterDropHint');
+  const past=[],future=[];
+  let editing=false, historyFrame, baseline, restoring=false, rendering=null;
+  const templateAreas=new Map();
+
+  function historyButtons(){
+    get('posterUndo').disabled=!past.length;
+    get('posterRedo').disabled=!future.length;
+  }
+  function snapshot(frame){
+    return {
+      frame:structuredClone(frame),
+      image:posterImageCache[frame.cacheKey || frame.id],
+      layerImages:frame.posterImages?.map(asset=>imageCache.get(asset)) || [],
+    };
+  }
+  function capture(frame){
+    if(restoring || drag || frame!==posterSlide)return;
+    const next=snapshot(frame);
+    if(historyFrame!==frame){
+      historyFrame=frame;past.length=0;future.length=0;
+    }else if(baseline && baseline.image===next.image && JSON.stringify(baseline.frame)===JSON.stringify(next.frame))return;
+    else if(baseline){
+      past.push(baseline);
+      if(past.length>35)past.shift();
+      future.length=0;
+    }
+    baseline=next;
+    historyButtons();
+  }
+  function restore(from,to){
+    if(!posterSlide || !from.length || drag)return;
+    to.push(baseline);
+    const next=from.pop(),frame=posterSlide;
+    restoring=true;
+    try{
+      for(const key of Object.keys(frame))delete frame[key];
+      Object.assign(frame,structuredClone(next.frame));
+      frame.posterImages?.forEach((asset,i)=>{
+        if(next.layerImages[i])imageCache.set(asset,next.layerImages[i]);
+      });
+      const key=frame.cacheKey || frame.id;
+      if(next.image)posterImageCache[key]=next.image;
+      else delete posterImageCache[key];
+      const preview=get('posterImgPreview');
+      preview.hidden=!next.image;
+      if(next.image)preview.src=next.image.src;
+      else preview.removeAttribute('src');
+      ++pendingDrop;
+      ++posterPhotoAttempt;
+      openPosterEditor();
+      syncLayerControls();
+      redraw();
+      baseline=snapshot(frame);
+    }finally{restoring=false;historyButtons();}
+  }
+
+  function beginTemplate(frame,ctx){
+    rendering=frame===posterSlide && frame.layout!=='freeform'?{frame,ctx}:null;
+    templateAreas.clear();
+  }
+
+  function locateText(ctx,value,x,y,w,h){
+    if(!rendering || rendering.ctx!==ctx || !value)return {x,y};
+    const {frame}=rendering;
+    const key=value===frame.title?'title':value===frame.body?'body':'';
+    if(!key)return {x,y};
+    const position=frame.templatePositions?.[frame.layout]?.[key];
+    const px=position?.x ?? x,py=position?.y ?? y;
+    if(!templateAreas.has(key))templateAreas.set(key,{key,x:px,y:py,w,h});
+    return {x:px,y:py};
+  }
   const initial = {title:{x:68,y:95},photo:{x:68,y:376},body:{x:68,y:1010},date:{x:710,y:720}};
   const imageCache = new WeakMap();
   const layerSize = get('posterLayerSize'), removeLayer = get('posterRemoveLayer'), dateInput = get('posterCalendarDate');
@@ -14,12 +85,14 @@
 
   function layerPosition(frame,key) {
     if (extraIndex(key)>=0) return frame.posterImages[extraIndex(key)];
+    if (frame.layout!=='freeform' && (key==='title'||key==='body'))return templateAreas.get(key);
     return frame.placement?.[key] || initial[key];
   }
 
   function syncLayerControls() {
     const selected = layer.value;
     const options = posterSlide?.layout==='freeform' ? [['title','Headline'],['body','Body text'],['photo','Main photo']] : [];
+    if(editing && posterSlide?.layout!=='freeform')for(const key of templateAreas.keys())options.push([key,key==='title'?'Headline':'Body text']);
     extras().forEach((_,i)=>options.push(['image:'+i,'Image '+(i+1)]));
     if (posterSlide?.posterDate) options.push(['date','Calendar date']);
     layer.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
@@ -58,11 +131,12 @@
   let areas = [];
   let drag = null;
   let pendingDrop = 0;
-  let lastFrame = null, lastLayout = null;
+  let lastFrame = null, lastLayout = null, lastLayerKeys = '';
 
   function draw(ctx,frame,theme,image,titleFont) {
     const at = key=>layerPosition(frame,key);
-    const boxes = [];
+    const boxes = frame.layout!=='freeform' && editing ? [...templateAreas.values()] : [];
+    rendering=null;
     const freeform = frame.layout==='freeform';
     if (freeform && image) {
       const width = image.naturalWidth || image.width;
@@ -101,7 +175,10 @@
     }
     if (frame===posterSlide) {
       areas = boxes;
-      if (lastFrame!==frame || lastLayout!==frame.layout) {lastFrame=frame;lastLayout=frame.layout;syncLayerControls();}
+      const keys=boxes.map(box=>box.key).join(',');
+      if(lastFrame!==frame || lastLayout!==frame.layout || lastLayerKeys!==keys){
+        lastFrame=frame;lastLayout=frame.layout;lastLayerKeys=keys;syncLayerControls();
+      }
       canvas.dataset.layers=String(boxes.length>0);
     }
   }
@@ -114,11 +191,6 @@
     if (!posterSlide) commitPoster({title:'',body:''},getPosterSettings(),null);
   }
 
-  function useFreeform() {
-    ensurePoster();
-    if (posterSlide.layout!=='freeform') switchPosterLayout('freeform');
-  }
-
   function point(event) {
     const rect = canvas.getBoundingClientRect();
     return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};
@@ -128,21 +200,30 @@
     const clamp = (value,limit)=>Math.round(Math.min(limit-36,Math.max(0,value)));
     const position={x:clamp(x,canvas.width),y:clamp(y,canvas.height)};
     if (extraIndex(key)>=0) Object.assign(extras()[extraIndex(key)],position);
-    else {
+    else if(posterSlide.layout!=='freeform' && (key==='title'||key==='body')){
+      posterSlide.templatePositions ??= {};
+      posterSlide.templatePositions[posterSlide.layout] ??= {};
+      posterSlide.templatePositions[posterSlide.layout][key]=position;
+    }else {
       posterSlide.placement ??= {};
       posterSlide.placement[key] = position;
     }
   }
 
   get('posterFreeform').addEventListener('click',()=>{
-    useFreeform();
+    ensurePoster();
+    editing=!editing;
+    get('posterFreeform').setAttribute('aria-pressed',String(editing));
+    redraw();
     syncLayerControls();
-    hint.textContent = 'Freeform layout active. Drag a visible layer, or select it and use the arrow buttons.';
+    hint.textContent=editing?'Drag text and images on this template.':'Freeform editing closed.';
   });
   document.querySelectorAll('[data-poster-move]').forEach(button=>button.addEventListener('click',()=>{
     if (!posterSlide || !layer.value) return;
     const key = layer.value;
-    const {x,y} = layerPosition(posterSlide,key);
+    const position=layerPosition(posterSlide,key);
+    if(!position)return;
+    const {x,y}=position;
     const [dx,dy] = {left:[-16,0],up:[0,-16],down:[0,16],right:[16,0]}[button.dataset.posterMove];
     place(key,x+dx,y+dy);
     redraw();
@@ -166,8 +247,10 @@
     redraw();
   });
   canvas.addEventListener('lostpointercapture',()=>{
+    const moved=drag;
     drag = null;
     delete canvas.dataset.placing;
+    if(moved && moved.frame===posterSlide)capture(posterSlide);
   });
 
   const accepts = event=>Array.from(event.dataTransfer?.types || []).some(type=>type==='Files' || type==='text/plain');
@@ -194,7 +277,7 @@
     const key = layer.value==='body' ? 'body' : 'title';
     ensurePoster();
     posterSlide[key] = text.slice(0,4000);
-    if (posterSlide.layout==='freeform') place(key,drop.x,drop.y);
+    if (posterSlide.layout==='freeform' || (editing && templateAreas.has(key))) place(key,drop.x,drop.y);
     openPosterEditor();
     redraw();
     hint.textContent = key==='title' ? 'Headline placed.' : 'Body text placed.';
@@ -271,6 +354,18 @@
     }));
   }
 
-  window.AviPosterPlacement = {draw,loadImages,syncLayerControls};
+  get('posterUndo').onclick=()=>restore(past,future);
+  get('posterRedo').onclick=()=>restore(future,past);
+  document.addEventListener('keydown',event=>{
+    if(currentMode!=='poster' || !(event.ctrlKey||event.metaKey) || event.altKey ||
+      event.target.closest?.('input,textarea,select,[contenteditable],dialog'))return;
+    const key=event.key.toLowerCase();
+    if(key!=='z'&&key!=='y')return;
+    const redo=key==='y'||event.shiftKey;
+    if(!(redo?future:past).length)return;
+    event.preventDefault();
+    if(redo)restore(future,past);else restore(past,future);
+  });
+  window.AviPosterPlacement = {draw,loadImages,syncLayerControls,beginTemplate,locateText,capture};
   syncLayerControls();
 })();

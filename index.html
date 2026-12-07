@@ -470,7 +470,8 @@
           <button type="button" class="btn-p btn-sm" onclick="openStudioComposer('posterCompose','posterInput')">Compose</button>
         </div></div>
         <div class="poster-placement-tools" aria-label="Poster placement">
-          <button type="button" id="posterFreeform">Freeform layout</button>
+          <button type="button" id="posterFreeform" aria-pressed="false">Freeform editing</button>
+          <button type="button" id="posterUndo" disabled>↶ Undo</button><button type="button" id="posterRedo" disabled>↷ Redo</button>
           <label for="posterPlaceLayer">Layer</label><select id="posterPlaceLayer"><option value="title">Headline</option><option value="body">Body text</option><option value="photo">Photo</option></select>
           <div class="lab-actions" aria-label="Nudge selected layer"><button type="button" data-poster-move="left" aria-label="Move left">←</button><button type="button" data-poster-move="up" aria-label="Move up">↑</button><button type="button" data-poster-move="down" aria-label="Move down">↓</button><button type="button" data-poster-move="right" aria-label="Move right">→</button></div>
           <div class="poster-extra-tools">
@@ -480,7 +481,7 @@
             <label>Layer size <input id="posterLayerSize" type="range" min="20" max="150" value="100" disabled></label>
             <button type="button" id="posterRemoveLayer" disabled>Remove layer</button>
           </div>
-          <p class="helper" id="posterDropHint" role="status">Drop images onto any layout and drag the image layers to position them. Choose Freeform to move the headline and body.</p>
+          <p class="helper" id="posterDropHint" role="status">Drop images onto any layout and drag the image layers to position them. Use Freeform editing to position layers on the current layout.</p>
         </div>
         <div class="poster-canvas-wrap artboard-viewport" id="posterViewport" data-zoom="fit">
           <canvas aria-label="Poster preview" id="posterCanvas" width="1080" height="1350"></canvas>
@@ -1180,10 +1181,10 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
 
 </div>
 
-<script src="./assets/creative.js?v=poster-placement"></script>
+<script src="./assets/creative.js?v=poster-freeform"></script>
 <script src="./assets/photo-search.js?v=carousel-visuals"></script>
 <script src="./assets/article-import.js?v=landing-entry"></script>
-<script src="./assets/studio.js?v=poster-layout-preserved"></script>
+<script src="./assets/studio.js?v=poster-freeform"></script>
 <script src="./assets/image-generator.js"></script>
 <script src="./assets/social-publishing.js?v=studio-shell"></script>
 <script src="./assets/creator-tools.js?v=3"></script>
@@ -1192,8 +1193,8 @@ Gangavati</textarea><p id="mapPinHint" class="helper">Type a supported place nam
 <script src="./assets/graphics-tools.js?v=24"></script>
 <script src="./assets/cutout-brush.js?v=1"></script>
 <script src="./assets/photo-studio.js?v=2"></script>
-<script src="./assets/workspace.js?v=poster-layers"></script>
-<script src="./assets/poster-placement.js?v=3"></script>
-<script src="./assets/studio-host.js?v=5"></script>
+<script src="./assets/workspace.js?v=poster-freeform"></script>
+<script src="./assets/poster-placement.js?v=4"></script>
+<script src="./assets/studio-host.js?v=6"></script>
 </body>
 </html>

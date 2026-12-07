@@ -12,3 +12,23 @@
 #metroPanel #metroInfo {white-space:pre-line; color:#98dcca;}
 #metroPanel a {color:#9fd3ff;}
 #metroMode[aria-pressed="true"] {outline:2px solid #7ad0ff;}
+.metro-mode .app {grid-template-columns:clamp(245px,21vw,330px) minmax(0,1fr);}
+.metro-mode .studio {display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;padding:8px;}
+.metro-mode .stageWrap {container-type:size;min-width:0;width:100%;height:100%;}
+.metro-mode .stage {width:min(100cqw,calc(100cqh * 16 / 9));max-width:none;border-radius:5px;}
+.metro-mode .stage.vertical {width:min(100cqw,calc(100cqh * 9 / 16));}
+.metro-mode .stage.square {width:min(100cqw,100cqh);}
+.metro-mode .transport {flex-wrap:wrap;max-width:none;margin-top:6px;}
+.metro-mode .stageSurface:fullscreen {width:100%;height:100%;display:grid;place-items:center;aspect-ratio:auto;}
+.metro-mode .stageSurface:fullscreen canvas {width:100%;height:100%;object-fit:contain;}
+#metroPanel {gap:9px;padding:12px;}
+#metroPanel details {border:1px solid #2b4362;border-radius:8px;padding:8px;}
+#metroPanel details > :not(summary) {margin-top:8px;}
+#metroPanel summary {cursor:pointer;font-weight:700;}
+#metroPanel .metro-history {display:flex;gap:6px;position:sticky;top:0;z-index:3;background:#0b121e;padding:5px 0;}
+#metroStationList {max-height:190px;overflow:auto;margin:0;padding-left:23px;}
+#metroStationList li {padding:2px 0;}
+#metroStationList button {padding:4px 7px;text-align:left;white-space:normal;}
+@media(max-width:700px){.metro-mode .app{grid-template-columns: minmax(0,1fr);grid-template-rows:auto minmax(235px,1fr) minmax(180px, .7fr);}.metro-mode .studio{grid-column:1;grid-row:2;}.metro-mode .side{grid-column:1;grid-row:3;}}
+.metro-mode .quickMapPickers,.metro-mode #btnToggle3dTilt {display:none;}
+#metroPanel .metro-history button:disabled {opacity:.5;}

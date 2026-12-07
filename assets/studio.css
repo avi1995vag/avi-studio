@@ -629,3 +629,5 @@ canvas.preview.selected { border-color: var(--accent); outline: 2px solid var(--
 .poster-upload-layer input {max-width:13rem;}
 #posterCanvas[data-layers="true"] {cursor:grab; touch-action:none;}
 #posterCanvas[data-placing="true"] {cursor:grabbing;}
+#posterFreeform[aria-pressed="true"] {outline:2px solid #8a65f0;}
+#posterUndo:disabled,#posterRedo:disabled,#metroUndo:disabled,#metroRedo:disabled {opacity:.55;}

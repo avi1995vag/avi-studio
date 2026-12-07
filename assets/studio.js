@@ -1160,6 +1160,7 @@ function drawSlide(canvas,slide,idx,{image,count=slides.length}={}){
   const img=finishPhoto(image === undefined ? (slideImageOverrides[ck]||imageCache[ck]) : image,slide.photoFinish);
   
   try{
+    window.AviPosterPlacement?.beginTemplate(slide,ctx);
     if(layout==='freeform') window.AviPosterPlacement?.draw(ctx,slide,th,img,TF);
     else if(Object.hasOwn(CAROUSEL_LAYOUTS,layout)) drawCarouselFrame(ctx,slide,idx,count,th,img,TF,isKan ? TF : BF);
     else if(Object.hasOwn(CREATIVE_TEMPLATES,layout)) drawCreativeFrame(ctx,slide,idx,count,th,img,TF,BF);
@@ -2074,17 +2075,19 @@ function wrapTextMaxLines(ctx, text, x, y, maxW, lineH, font, color, maxLines){
   maxLines = maxLines || 99;
   ctx.font = font; ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   if(!text) return y;
+  const position=window.AviPosterPlacement?.locateText(ctx,text,x,y,maxW,lineH*maxLines) || {x,y};
+  const dy=position.y-y;
   const words = text.split(' ');
   let line = '', count = 0;
   for(let i=0;i<words.length;i++){
     const test = line + (line?' ':'')+words[i];
     if(ctx.measureText(test).width > maxW && line){
-      ctx.fillText(line, x, y); y += lineH; count++;
+      ctx.fillText(line, position.x, y+dy); y += lineH; count++;
       if(count >= maxLines){ return y; }
       line = words[i];
     } else { line = test; }
   }
-  if(line){ ctx.fillText(line, x, y); y += lineH; }
+  if(line){ ctx.fillText(line, position.x, y+dy); y += lineH; }
   return y;
 }
 
@@ -2095,6 +2098,8 @@ function wrapText(ctx, text, x, y, maxW, lh, font, color, align = 'left') {
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   const paras = String(text).split(/\\n|\r?\n/);
+  const position=window.AviPosterPlacement?.locateText(ctx,text,x,y,maxW,lh*Math.max(1,Math.ceil(ctx.measureText(text).width/maxW))) || {x,y};
+  const dy=position.y-y;
   let cy = y;
   for (const p of paras) {
     const words = p.split(' ');
@@ -2102,14 +2107,14 @@ function wrapText(ctx, text, x, y, maxW, lh, font, color, align = 'left') {
     for (let i = 0; i < words.length; i++) {
       const test = line + words[i] + ' ';
       if (ctx.measureText(test).width > maxW && i > 0) {
-        ctx.fillText(line.trim(), x, cy);
+        ctx.fillText(line.trim(), position.x, cy+dy);
         line = words[i] + ' ';
         cy += lh;
       } else {
         line = test;
       }
     }
-    ctx.fillText(line.trim(), x, cy);
+    ctx.fillText(line.trim(), position.x, cy+dy);
     cy += lh;
   }
   ctx.textAlign = 'left';
@@ -2905,6 +2910,7 @@ function drawSlideOnCanvas(canvas, slide, idx, language){
   displayCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
   displayCtx.drawImage(offscreen, 0, 0);
 
+  window.AviPosterPlacement?.capture(slide);
   queueDraftSave();
 }
 

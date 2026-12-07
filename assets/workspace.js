@@ -69,6 +69,19 @@ function normalizedFrame(frame) {
       y:Math.max(0,Math.min(CANVAS_H-36,position.y)),
     };
   }
+  for (const [layout,positions] of Object.entries(frame.templatePositions || {})) {
+    if (!frameLayouts.has(layout) || !positions || typeof positions!=='object') continue;
+    for (const key of ['title','body']) {
+      const at=positions[key];
+      if (!Number.isFinite(at?.x) || !Number.isFinite(at?.y)) continue;
+      clean.templatePositions ??= {};
+      clean.templatePositions[layout] ??= {};
+      clean.templatePositions[layout][key]={
+        x:Math.max(0,Math.min(CANVAS_W-36,at.x)),
+        y:Math.max(0,Math.min(CANVAS_H-36,at.y)),
+      };
+    }
+  }
   const layerSize = value=>Number.isFinite(value) ? Math.max(20,Math.min(150,value)) : 100;
   if(typeof frame.posterDate?.value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(frame.posterDate.value)){
     const date = new Date(frame.posterDate.value+'T12:00:00Z');

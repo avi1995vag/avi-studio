@@ -166,8 +166,9 @@ function creativeText(ctx, text, box, fontFamily, weight, color) {
   const visible = Math.max(1,Math.floor(height/step));
   const used = Math.min(visible,lines.length)*step;
   const start = centerY ? y + Math.max(0,(height-used)/2) : y;
+  const position=globalThis.AviPosterPlacement?.locateText(ctx,text,x,start,width,used) || {x,y:start};
   lines.slice(0,visible).forEach((line,i)=>{
-    ctx.fillText(line + (i===visible-1 && lines.length>visible ? '…' : ''),x,start+i*step,width);
+    ctx.fillText(line + (i===visible-1 && lines.length>visible ? '…' : ''),position.x,position.y+i*step,width);
   });
   return used;
 }

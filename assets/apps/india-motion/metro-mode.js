@@ -4,13 +4,100 @@
   const engine=window.AviBengaluruMetro;
   const panel=get('metroPanel'), list=get('metroCorridors'), input=get('metroStops'), info=get('metroInfo');
   const storeKey='avi_india_motion_metro_v1';
-  let data, allLines=[], routes=[], loading, active=false, request=0, selection=[], appliedText='';
+  let data, allLines=[], routes=[], loading, active=false, request=0, selection=[], appliedText='', appliedType='operating';
   const placeCache=new Map(), operatingStations=new Map();
   const region=([lon,lat])=>lon>=77.27 && lon<=78.08 && lat>=12.62 && lat<=13.40;
   const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 
+  const fields=['metroCamera','metroTilt','metroAnimation','metroLook','metroLabels','metroLanguage','metroTrain','metroTrainRoute','metroRouteType'];
+  const past=[],future=[], trackCache=new WeakMap();
+  let baseline, seek=()=>{};
+  const currentLines=()=>routes.length?routes:allLines.filter(line=>selection.includes(line.name));
+  const currentTrack=line=>{
+    if(trackCache.has(line))return trackCache.get(line);
+    const track=engine.track(line.path);
+    const stops=line.stops.map(stop=>{
+      let best=Infinity, nearest=0;
+      track.path.forEach(([x,y],i)=>{
+        const distance=(x-stop.point[0])**2+(y-stop.point[1])**2;
+        if(distance<best){best=distance;nearest=i;}
+      });
+      return track.cumulative[nearest]/(track.length || 1);
+    });
+    const pause=.45/(stops.length || 1);
+    const timeline=stops.map((distance,i)=>({distance,start:distance*.55+i*pause,end:distance*.55+(i+1)*pause}));
+    const record={track,stops,timeline};trackCache.set(line,record);return record;
+  };
+  function timedProgress(record,progress){
+    if(get('metroAnimation').value!=='stops')return progress;
+    const {timeline}=record;
+    let previous={end:0,distance:0};
+    for(const stop of timeline){
+      if(progress<stop.start)return previous.distance+(stop.distance-previous.distance)*(progress-previous.end)/Math.max(.001,stop.start-previous.end);
+      if(progress<=stop.end)return stop.distance;
+      previous=stop;
+    }
+    return 1;
+  }
+  function selectedLine(lines=currentLines()){
+    return lines[Number(get('metroTrainRoute').value)] || lines[0];
+  }
+  function refreshStops(){
+    const line=selectedLine();
+    const stops=line?.stops || [];
+    get('metroStopCount').textContent=stops.length ? '· '+stops.length : '';
+    get('metroStationList').replaceChildren(...stops.map(function(stop,index){
+      const li=document.createElement('li'),button=document.createElement('button');
+      button.type='button';
+      button.textContent=get('metroLanguage').value==='kn' && stop.kannada ? stop.kannada : stop.name;
+      button.onclick=()=>{
+        const record=currentTrack(line);
+        seek(get('metroAnimation').value==='stops' ? record.timeline[index].start : record.stops[index]);
+      };
+      li.append(button);return li;
+    }));
+  }
+  function refreshRoutes(index=0){
+    const lines=currentLines(),field=get('metroTrainRoute');
+    field.replaceChildren(...lines.map((line,i)=>new Option(line.name+(line.status && line.status!=='open'?' · Schematic':''),String(i))));
+    field.value=String(Math.min(index,lines.length-1));
+    refreshStops();
+  }
+  function snapshot(){
+    return {selection:[...selection],routes,appliedText,appliedType,
+      fields:fields.map(id=>{const el=get(id);return el.type==='checkbox'?el.checked:el.value;})};
+  }
+  function buttons(){
+    get('metroUndo').disabled=!past.length;
+    get('metroRedo').disabled=!future.length;
+  }
+  function record(){
+    if(!baseline)return;
+    const next=snapshot();
+    if(JSON.stringify({...baseline,routes:null})===JSON.stringify({...next,routes:null}) && baseline.routes===next.routes)return;
+    past.push(baseline);
+    if(past.length>40)past.shift();
+    future.length=0;baseline=next;
+    buttons();
+  }
+  function step(from,to){
+    if(!from.length)return;
+    ++request;
+    to.push(baseline);baseline=from.pop();
+    const index=fields.indexOf('metroTrainRoute');
+    selection=baseline.selection;routes=baseline.routes;appliedText=baseline.appliedText;appliedType=baseline.appliedType;input.value=appliedText;
+    for(const check of list.querySelectorAll('input'))check.checked=selection.includes(check.value);
+    fields.forEach((id,i)=>{
+      const el=get(id),value=baseline.fields[i];
+      if(el.type==='checkbox')el.checked=value;
+      else if(i!==index)el.value=value;
+    });
+    refreshRoutes(Number(baseline.fields[index])||0);
+    report('');remember();buttons();
+  }
+
   function remember(){
-    try {localStorage.setItem(storeKey,JSON.stringify({selection,routeText:appliedText,routeType:get('metroRouteType').value,look:get('metroLook').value,language:get('metroLanguage').value}));} catch {}
+    try {localStorage.setItem(storeKey,JSON.stringify({selection,routeText:appliedText,routeType:appliedType,look:get('metroLook').value,language:get('metroLanguage').value,camera:get('metroCamera').value,tilt:get('metroTilt').value,animation:get('metroAnimation').value}));} catch {}
   }
   function restore(){
     try {return JSON.parse(localStorage.getItem(storeKey)) || {};} catch {return {};}
@@ -55,7 +142,11 @@
         if(typeof old?.mapMetroApplied==='string') input.value=old.mapMetroApplied.slice(0,12000);
       } catch {}
     }
+    for(const [id,key,allowed] of [['metroCamera','camera',['route','follow']],['metroTilt','tilt',['0','30','50']],['metroAnimation','animation',['continuous','stops','reveal']]]){
+      if(allowed.includes(saved[key]))get(id).value=saved[key];
+    }
     if(input.value.trim()) await build();
+    refreshRoutes();baseline=snapshot();buttons();
   }
 
   async function open(){
@@ -74,7 +165,7 @@
   function pick(names){
     ++request;selection=names;routes=[];appliedText='';
     for(const check of list.querySelectorAll('input'))check.checked=names.includes(check.value);
-    report(''); remember();
+    refreshRoutes();report('');remember();record();
   }
 
   async function resolvePlace(value){
@@ -134,8 +225,8 @@
         next.push({name:'Concept '+(next.filter(line=>line.status==='concept').length+1),status:'concept',stops,path:stops.map(stop=>stop.point),selected:stops.map(stop=>stop.id)});
       }
       if(ticket!==request)return;
-      routes=next;appliedText=source;
-      remember();
+      routes=next;appliedText=source;appliedType=draftMode?'concept':'operating';
+      refreshRoutes();remember();record();
       report(next.length+' route'+(next.length===1?'':'s')+' fitted.'+(custom.length?' Concept paths are schematic.':' Stops matched to operating tracks.'));
     } catch(error){if(ticket===request)report(error.message);}
   }
@@ -149,17 +240,18 @@
       if(checked.errors.length)throw Error(checked.errors.join('\n'));
       routes=checked.routes;
       get('metroRouteType').value='operating';
+      appliedType='operating';
       appliedText=segments.map(x=>x.name+' | '+x.from+' | '+x.to).join('\n');
       input.value=appliedText;
-      remember();
+      refreshRoutes();remember();record();
       const transfers=segments.slice(0,-1).map(x=>data.stations.find(stop=>stop.id===x.to).name);
       report(segments.map(x=>x.name).join(' → ')+' · '+(transfers.length?'Transfer at '+transfers.join(', '):'Direct route'));
     } catch(error){report(error.message);}
   }
 
-  function draw(ctx,W,H,progress){
+  function draw(ctx,W,H,progress,zoom=1){
     const look=get('metroLook').value,theme=engine.themes[look];
-    const lines=routes.length?routes:allLines.filter(line=>selection.includes(line.name));
+    const lines=currentLines();
     ctx.save();ctx.setTransform(1,0,0,1,0,0);
     ctx.fillStyle=theme.bg;ctx.fillRect(0,0,W,H);
     const u=Math.min(W,H)/900;
@@ -167,19 +259,24 @@
       ctx.font='700 '+size*u+'px "Anek Kannada", system-ui, sans-serif';
       ctx.fillStyle=color;ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText(value,x,y,max);
     };
-    label('BENGALURU TRANSIT',38*u,37*u,19,theme.accent);
-    label(get('metroTitle').value || 'Namma Metro',38*u,89*u,52);
     if(lines.length){
       const [west,east,south,north]=engine.bounds(lines);
       const aspect=Math.cos((south+north)*Math.PI/360);
-      const width=W-110*u,height=H-276*u;
-      const scale=Math.min(width/((east-west)*aspect),height/(north-south));
-      const w=(east-west)*scale*aspect,h=(north-south)*scale;
-      const x=(W-w)/2,y=118*u+(height-h)/2;
-      const map={x,y,width:w,height:h,point:([lon,lat])=>[x+(lon-west)*scale*aspect,y+(north-lat)*scale]};
+      const pitch=Math.cos(Number(get('metroTilt').value)*Math.PI/180);
+      const focus=selectedLine(lines), following=get('metroCamera').value==='follow';
+      const poses=new Map(lines.map(line=>{
+        const record=currentTrack(line);
+        return [line,engine.sampleTrack(record.track,timedProgress(record,progress))];
+      }));
+      const routeCenter=[(west+east)/2,(south+north)/2];
+      const center=following ? poses.get(focus).point : routeCenter;
+      const width=Math.max(1,W-80*u),height=Math.max(1,H-66*u);
+      const scale=Math.min(width/((east-west)*aspect),height/((north-south)*pitch))*zoom*(following ? 2.65 : 1);
+      const map={x:0,y:0,width:W,height:H,point:([lon,lat])=>[W/2+(lon-center[0])*scale*aspect,H/2-10*u+(center[1]-lat)*scale*pitch]};
       const stations=[...new Map(lines.flatMap(line=>line.stops).map(stop=>[stop.id,operatingStations.get(stop.id)||stop])).values()];
       const labels=engine.draw(ctx,map,theme,lines,stations,{look,train:get('metroTrain').checked,progress,
-        language:get('metroLanguage').value,labels:get('metroLabels').value,custom:routes.length>0});
+        language:get('metroLanguage').value,labels:get('metroLabels').value,custom:routes.length>0,
+        fullCanvas:true, unit:u,poses,reveal:get('metroAnimation').value==='reveal',onlyTrain:following ? focus : null});
       const placed=[];
       for(const item of labels){
         const size=19*u;
@@ -187,24 +284,16 @@
         const width=Math.min(240*u,ctx.measureText(item.label).width)+12*u;
         for(const offset of [[8,-14],[-width-8,-14],[8,14],[-width-8,14]]){
           const left=item.x+offset[0],top=item.y+15+offset[1]*u;
-          if(left<10*u || left+width>W-10*u || top<116*u || top+24*u>H-120*u ||
+          if(left<10*u || left+width>W-10*u || top<8*u || top+24*u>H-36*u ||
             placed.some(box=>left<box.x+box.w+4*u&&left+width+4*u>box.x&&top<box.y+26*u&&top+26*u>box.y))continue;
           ctx.fillStyle=theme.bg;ctx.fillRect(left,top,width,24*u);
           label(item.label,left+6*u,top+12*u,19,theme.ink,width-12*u);
           placed.push({x:left,y:top,w:width});break;
         }
       }
-      const legend=[...new Map(lines.map(line=>[line.name,line])).values()];
-      const columns=W/H>=1.25?5:3, cell=(W-76*u)/columns, rowCount=Math.ceil(legend.length/columns);
-      const legendTop=H-55*u-rowCount*27*u;
-      legend.forEach((line,i)=>{
-        const lx=38*u+i%columns*cell,ly=legendTop+Math.floor(i/columns)*27*u;
-        ctx.fillStyle=engine.routeColor(line,look);ctx.fillRect(lx,ly-4*u,17*u,8*u);
-        label(line.name,lx+23*u,ly,15,theme.ink,cell-29*u);
-      });
-      if(lines.some(line=>line.status && line.status!=='open'))label('Dashed routes are schematic: future corridors or custom concepts',38*u,H-43*u,15,theme.soft);
+      if(lines.some(line=>line.status && line.status!=='open'))label('Dashed lines are schematic',18*u,H-36*u,13,theme.soft);
     } else label(data?'Select a corridor or build a route.':'Loading Bengaluru Metro…',38*u,H*.46,24);
-    label('© OpenStreetMap contributors · Vonter bmrcl-gtfs · Future corridor references in studio',38*u,H-20*u,14,theme.soft);
+    label('© OpenStreetMap contributors · Vonter bmrcl-gtfs · Future corridor references in studio',18*u,H-15*u,12,theme.soft);
     ctx.restore();
   }
 
@@ -219,6 +308,18 @@
     input.value='Purple | Whitefield | Indiranagar | Majestic\nGreen | Majestic | Jayanagar | RV Road\nYellow | RV Road | Silk Board | Bommasandra';
     void build();
   });
-  for(const id of ['metroLook','metroLanguage'])get(id).addEventListener('change',remember);
-  window.AviIndiaMetro={open,close,draw,get active(){return active;}};
+  for(const id of fields)get(id).addEventListener('change',()=>{refreshStops();remember();record();});
+  get('metroUndo').onclick=()=>step(past,future);
+  get('metroRedo').onclick=()=>step(future,past);
+  document.addEventListener('keydown',event=>{
+    if(!active || !(event.ctrlKey||event.metaKey) || event.altKey ||
+      event.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    const key=event.key.toLowerCase();
+    if(key!=='z'&&key!=='y')return;
+    const redo=key==='y'||event.shiftKey;
+    if(!(redo?future:past).length)return;
+    event.preventDefault();
+    if(redo)step(future,past);else step(past,future);
+  });
+  window.AviIndiaMetro={open,close,draw,setSeek(fn){seek=fn;},fit(){get('metroCamera').value='route';remember();record();},get active(){return active;}};
 })();
